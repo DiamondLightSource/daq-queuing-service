@@ -227,6 +227,8 @@ class AuxiliaryScan(BaseAuxiliaryScan):
             requires=experiment.experiment_definition.data.get(
                 "required_auxiliary_scans", []
             ),
+            # This doesn't really work as we lose the initial required temps.
+            # Wait for https://github.com/DiamondLightSource/daq-queuing-service/pull/197
             required_temperatures=set(list_of_temperatures)
             if list_of_temperatures
             else None,
