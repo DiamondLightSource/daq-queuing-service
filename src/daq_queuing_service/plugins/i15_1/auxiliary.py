@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 from daq_queuing_service.task_queue.task import Experiment
 
-DEFAULT_TEMPERATURE_STEP = 100
+MAX_TEMPERATURE_GAP = 100
 
 # Should merge with equivalent in crystallography-bluesky once
 # https://github.com/DiamondLightSource/daq-queuing-service/issues/131 is done
@@ -27,7 +27,7 @@ def is_auxiliary_experiment(experiment: Experiment) -> bool:
 
 
 def _temperature_close_enough(temp1: int, temp2: int) -> bool:
-    return abs(temp1 - temp2) <= DEFAULT_TEMPERATURE_STEP
+    return abs(temp1 - temp2) <= MAX_TEMPERATURE_GAP
 
 
 def _temperature_covered(
@@ -50,9 +50,7 @@ def _get_best_fit_temperature(
     highest_temp_that_could_share = next(
         temp
         for temp in sorted_temperatures[::-1]
-        if _temperature_close_enough(
-            temp, required_temperature + DEFAULT_TEMPERATURE_STEP
-        )
+        if _temperature_close_enough(temp, required_temperature + MAX_TEMPERATURE_GAP)
     )
     return (highest_temp_that_could_share + required_temperature) // 2
 
