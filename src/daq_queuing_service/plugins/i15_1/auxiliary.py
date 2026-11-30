@@ -28,13 +28,10 @@ def _temperature_close_enough(temp1: int, temp2: int) -> bool:
 def _temperature_covered(
     required_temperature: int, list_of_temperatures: list[int]
 ) -> bool:
-    if any(
+    return any(
         _temperature_close_enough(temp, required_temperature)
         for temp in list_of_temperatures
-    ):
-        return True
-
-    return False
+    )
 
 
 def _get_best_fit_temperature(
