@@ -194,6 +194,8 @@ class AuxiliaryScan(BaseAuxiliaryScan):
             pin=pin,
             time_per_pdf=experiment.experiment_definition.data["time_per_pdf"],
             q_max=experiment.experiment_definition.data["q_max"],
+            # This doesn't really work as we lose the initial required temps.
+            # Wait for https://github.com/DiamondLightSource/daq-queuing-service/pull/197
             required_temperatures=set(list_of_temperatures)
             if list_of_temperatures
             else None,
