@@ -22,7 +22,7 @@ from daq_queuing_service.plugins.i15_1.auxiliary import (
                 pin=StandardsPin(capillary="bs1.0", contents="Silicon"),
                 time_per_pdf=50,
                 q_max=30,
-                list_of_temperatures=[],
+                required_temperatures=set(),
             ),
             True,
         ),
@@ -38,7 +38,7 @@ from daq_queuing_service.plugins.i15_1.auxiliary import (
                 pin=StandardsPin(capillary="bs1.0", contents="Silicon"),
                 time_per_pdf=50,
                 q_max=35,
-                list_of_temperatures=[],
+                required_temperatures=set(),
             ),
             False,
         ),
@@ -78,7 +78,7 @@ from daq_queuing_service.plugins.i15_1.auxiliary import (
                 pin=StandardsPin(capillary="bs1.0", contents="Silicon"),
                 time_per_pdf=50,
                 q_max=30,
-                list_of_temperatures=[100, 200, 300],
+                required_temperatures={100, 200, 300},
             ),
             AuxiliaryScan(
                 instrument_session="abc",
@@ -94,16 +94,33 @@ from daq_queuing_service.plugins.i15_1.auxiliary import (
                 pin=StandardsPin(capillary="bs1.0", contents="Silicon"),
                 time_per_pdf=50,
                 q_max=30,
-                list_of_temperatures=[100, 200, 300],
+                required_temperatures={100, 200, 300},
             ),
             AuxiliaryScan(
                 instrument_session="abc",
                 pin=StandardsPin(capillary="bs1.0", contents="Silicon"),
                 time_per_pdf=50,
                 q_max=30,
-                list_of_temperatures=[100, 200, 300, 400],
+                required_temperatures={100, 200, 300, 400},
             ),
             False,
+        ),
+        (
+            AuxiliaryScan(
+                instrument_session="abc",
+                pin=StandardsPin(capillary="bs1.0", contents="Silicon"),
+                time_per_pdf=50,
+                q_max=30,
+                required_temperatures={100, 200, 300, 400},
+            ),
+            AuxiliaryScan(
+                instrument_session="abc",
+                pin=StandardsPin(capillary="bs1.0", contents="Silicon"),
+                time_per_pdf=50,
+                q_max=30,
+                required_temperatures={100, 200, 300},
+            ),
+            True,
         ),
         (
             AuxiliaryScan(
@@ -111,14 +128,14 @@ from daq_queuing_service.plugins.i15_1.auxiliary import (
                 pin=StandardsPin(capillary="bs1.0", contents="Silicon"),
                 time_per_pdf=50,
                 q_max=40,
-                list_of_temperatures=[90, 290, 490],
+                required_temperatures={90, 95, 250, 300, 450, 490},
             ),
             AuxiliaryScan(
                 instrument_session="abc",
                 pin=StandardsPin(capillary="bs1.0", contents="Silicon"),
                 time_per_pdf=50,
                 q_max=25,
-                list_of_temperatures=[95, 250, 300, 450],
+                required_temperatures={95, 250, 300, 450},
             ),
             True,
         ),
@@ -139,21 +156,21 @@ def test_is_suitable_works_as_expected(
                 pin=StandardsPin(capillary="bs1.0", contents="Silicon"),
                 time_per_pdf=10,
                 q_max=30,
-                list_of_temperatures=[150, 250, 350],
+                required_temperatures={150, 250, 350},
             ),
             AuxiliaryScan(
                 instrument_session="abc",
                 pin=StandardsPin(capillary="bs1.0", contents="Silicon"),
                 time_per_pdf=50,
                 q_max=25,
-                list_of_temperatures=[100, 200, 300],
+                required_temperatures={100, 200, 300},
             ),
             AuxiliaryScan(
                 instrument_session="abc",
                 pin=StandardsPin(capillary="bs1.0", contents="Silicon"),
                 time_per_pdf=50,  # Max time_per_pdf
                 q_max=30,  # Max q_max
-                list_of_temperatures=[100, 200, 300, 400],  # Covers whole temp range
+                required_temperatures={100, 150, 200, 250, 300, 350},
             ),
         ),
         (
@@ -182,21 +199,21 @@ def test_is_suitable_works_as_expected(
                 pin=StandardsPin(capillary="bs1.0", contents="Silicon"),
                 time_per_pdf=40,
                 q_max=30,
-                list_of_temperatures=[50, 610],
+                required_temperatures={50, 610},
             ),
             AuxiliaryScan(
                 instrument_session="abc",
                 pin=StandardsPin(capillary="bs1.0", contents="Silicon"),
                 time_per_pdf=100,
                 q_max=30,
-                list_of_temperatures=[100, 200, 300],
+                required_temperatures={100, 200, 300},
             ),
             AuxiliaryScan(
                 instrument_session="abc",
                 pin=StandardsPin(capillary="bs1.0", contents="Silicon"),
                 time_per_pdf=100,
                 q_max=30,
-                list_of_temperatures=[50, 150, 250, 350, 450, 550, 650],
+                required_temperatures={50, 100, 200, 300, 610},
             ),
         ),
     ],
@@ -210,6 +227,31 @@ def test_attempt_to_combine_with_works_as_expected(
 
 
 @pytest.mark.parametrize(
+    "required_temperatures, expected_temperatures_to_run",
+    [
+        ({100, 200, 300, 150, 250, 350}, [200, 350]),
+        ({50, 100, 200, 300, 610}, [125, 300, 610]),
+        ({1, 202, 203, 204, 205, 500, 700, 750}, [1, 203, 600, 750]),
+        (None, None),
+        (set(), None),  # type: ignore
+    ],
+)
+def test_temperatures_to_run_computes_expected_list_of_temperatures(
+    required_temperatures: set[int] | None,
+    expected_temperatures_to_run: list[int] | None,
+):
+    auxiliary = AuxiliaryScan(
+        required_temperatures=required_temperatures,
+        instrument_session="",
+        pin=StandardsPin(capillary="bs1.0", contents="Silicon"),
+        time_per_pdf=1,
+        q_max=25,
+    )
+
+    assert auxiliary.temperatures_to_run == expected_temperatures_to_run
+
+
+@pytest.mark.parametrize(
     "auxiliary, required",
     [
         (
@@ -218,14 +260,14 @@ def test_attempt_to_combine_with_works_as_expected(
                 pin=StandardsPin(capillary="bs1.0", contents="Silicon"),
                 time_per_pdf=10,
                 q_max=30,
-                list_of_temperatures=[150, 250, 350],
+                required_temperatures={150, 250, 350},
             ),
             AuxiliaryScan(
                 instrument_session="abc",
                 pin=StandardsPin(capillary="bs1.0", contents="Ga/In"),
                 time_per_pdf=50,
                 q_max=30,
-                list_of_temperatures=[100, 200, 300],
+                required_temperatures={100, 200, 300},
             ),
         ),
         (
@@ -234,14 +276,14 @@ def test_attempt_to_combine_with_works_as_expected(
                 pin=StandardsPin(capillary="bs1.0", contents="Silicon"),
                 time_per_pdf=10,
                 q_max=30,
-                list_of_temperatures=[150, 250, 350],
+                required_temperatures={150, 250, 350},
             ),
             AuxiliaryScan(
                 instrument_session="abc",
                 pin=StandardsPin(capillary="bs1.0", contents="Silicon"),
                 time_per_pdf=50,
                 q_max=30,
-                list_of_temperatures=[],
+                required_temperatures=set(),
             ),
         ),
         (
