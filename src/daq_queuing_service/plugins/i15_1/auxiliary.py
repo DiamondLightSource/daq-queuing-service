@@ -1,3 +1,4 @@
+from abc import abstractmethod
 from enum import StrEnum
 from pathlib import Path
 from typing import Literal
@@ -7,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, computed_field
 
 from daq_queuing_service.task_queue.task import Experiment
 
-DEFAULT_TEMPERATURE_STEP = 100
+MAX_TEMPERATURE_GAP = 100
 
 
 class AuxiliaryScanType(StrEnum):
@@ -20,17 +21,30 @@ def is_auxiliary_experiment(experiment: Experiment) -> bool:
     return experiment.experiment_definition.name in list(AuxiliaryScanType)
 
 
-def get_background_temperatures(
-    list_of_temperatures: list[int],
-    temperature_step: int = DEFAULT_TEMPERATURE_STEP,
-):
-    return list(
-        range(
-            min(list_of_temperatures),
-            max(list_of_temperatures) + temperature_step,
-            temperature_step,
-        )
+def _temperature_close_enough(temp1: int, temp2: int) -> bool:
+    return abs(temp1 - temp2) <= MAX_TEMPERATURE_GAP
+
+
+def _temperature_covered(
+    required_temperature: int, list_of_temperatures: list[int]
+) -> bool:
+    return any(
+        _temperature_close_enough(temp, required_temperature)
+        for temp in list_of_temperatures
     )
+
+
+def _get_best_fit_temperature(
+    required_temperature: int, sorted_temperatures: list[int]
+) -> int:
+    # Find the highest temperature in sorted_temperatures that could share with
+    # the required temperature, and return the average.
+    highest_temp_that_could_share = next(
+        temp
+        for temp in sorted_temperatures[::-1]
+        if _temperature_close_enough(temp, required_temperature + MAX_TEMPERATURE_GAP)
+    )
+    return (highest_temp_that_could_share + required_temperature) // 2
 
 
 # Should merge with equivalent in crystallography-bluesky once
@@ -38,18 +52,12 @@ def get_background_temperatures(
 Q_MAX_OPTIONS = Literal[25, 30, 35, 40]
 
 
-class AuxiliaryScan(BaseModel):
-    """Auxiliary scans are scans added automatically by the queue, such as background
-    scans and standard sample calibration scans. They are needed for analysis of user
-    sample data collections.
-    """
-
+class BaseAuxiliaryScan(BaseModel):
     model_config = ConfigDict(frozen=True)
     instrument_session: str
     pin: StandardsPin | None
     time_per_pdf: float
     q_max: Q_MAX_OPTIONS
-    list_of_temperatures: list[int] | None = None
 
     @computed_field
     @property
@@ -63,7 +71,6 @@ class AuxiliaryScan(BaseModel):
     def is_suitable(
         self,
         required_background: "AuxiliaryScan",
-        temperature_step: int = DEFAULT_TEMPERATURE_STEP,
     ) -> bool:
         """Determine if this background is suitable compared to an experiment's required
         background.
@@ -74,12 +81,7 @@ class AuxiliaryScan(BaseModel):
         Returns:
             bool: True if suitable, False if not
         """
-        if required_background.list_of_temperatures:
-            if not self._temperatures_match(
-                required_background.list_of_temperatures, temperature_step
-            ):
-                return False
-        elif self.list_of_temperatures:
+        if not self._temperatures_match(required_background.required_temperatures):
             return False
 
         return (
@@ -89,32 +91,41 @@ class AuxiliaryScan(BaseModel):
             and self.q_max >= required_background.q_max
         )
 
-    def _temperatures_match(
-        self, required_temperatures: list[int], temperature_step: int
-    ) -> bool:
-        if not self.list_of_temperatures:
-            return False
+    @abstractmethod
+    def _temperatures_match(self, required_temperatures: set[int] | None) -> bool: ...
 
-        if max(required_temperatures) > max(self.list_of_temperatures) or min(
-            required_temperatures
-        ) < min(self.list_of_temperatures):
-            return False
 
-        if not all(
-            # All required temperatures should be within 50C
-            any(
-                abs(temp1 - temp2) <= temperature_step / 2
-                for temp1 in self.list_of_temperatures
-            )
-            for temp2 in required_temperatures
-        ):
-            return False
-        return True
+class AuxiliaryScan(BaseAuxiliaryScan):
+    """Auxiliary scans are scans added automatically by the queue, such as background
+    scans and standard sample calibration scans. They are needed for analysis of user
+    sample data collections.
+    """
+
+    required_temperatures: set[int] | None = None
+
+    @computed_field
+    @property
+    def temperatures_to_run(self) -> list[int] | None:
+        if not self.required_temperatures:
+            return
+
+        sorted_temperatures = sorted(self.required_temperatures)
+        temperatures: list[int] = []
+
+        for temp in sorted_temperatures:
+            if _temperature_covered(temp, temperatures):
+                continue
+
+            temperatures.append(_get_best_fit_temperature(temp, sorted_temperatures))
+
+        return temperatures
+
+    @property
+    def is_room_temperature(self):
+        return not bool(self.required_temperatures)
 
     def attempt_to_combine_with(
-        self,
-        required_background: "AuxiliaryScan",
-        temperature_step: int = DEFAULT_TEMPERATURE_STEP,
+        self, required_background: "AuxiliaryScan"
     ) -> "AuxiliaryScan | None":
         """Creates a background that combines the requirements of this background object
         and a provided required background, if possible.
@@ -131,29 +142,34 @@ class AuxiliaryScan(BaseModel):
         if not self.pin == required_background.pin:
             return
 
-        if bool(self.list_of_temperatures) is not bool(
-            required_background.list_of_temperatures
-        ):
+        if self.is_room_temperature is not required_background.is_room_temperature:
             # Backgrounds cannot be matched if one is room temp and one is not
             return
 
-        if required_background.list_of_temperatures and self.list_of_temperatures:
-            list_of_temperatures = get_background_temperatures(
-                required_background.list_of_temperatures + self.list_of_temperatures,
-                temperature_step=temperature_step,
+        if required_background.required_temperatures and self.required_temperatures:
+            temperatures = (
+                required_background.required_temperatures | self.required_temperatures
             )
+
         else:
-            list_of_temperatures = None
+            temperatures = None
 
         result = AuxiliaryScan(
             instrument_session=self.instrument_session,
             pin=self.pin,
             time_per_pdf=max(self.time_per_pdf, required_background.time_per_pdf),
-            list_of_temperatures=list_of_temperatures,
+            required_temperatures=temperatures,
             q_max=max(self.q_max, required_background.q_max),
         )
         assert result.is_suitable(required_background)
         return result
+
+    def _temperatures_match(self, required_temperatures: set[int] | None) -> bool:
+        if self.required_temperatures and required_temperatures:
+            # All required temperatures should be represented
+            return required_temperatures <= self.required_temperatures
+
+        return not self.required_temperatures and not required_temperatures
 
     @classmethod
     def from_experiment(cls, experiment: Experiment) -> "AuxiliaryScan":
@@ -169,19 +185,33 @@ class AuxiliaryScan(BaseModel):
                 contents=experiment.sample.data["composition"],
             )
 
+        list_of_temperatures: list[int] | None = (
+            experiment.experiment_definition.data.get("list_of_temperatures")
+        )
+
         return cls(
             instrument_session=experiment.instrument_session,
             pin=pin,
             time_per_pdf=experiment.experiment_definition.data["time_per_pdf"],
             q_max=experiment.experiment_definition.data["q_max"],
-            list_of_temperatures=experiment.experiment_definition.data.get(
-                "list_of_temperatures"
-            ),
+            required_temperatures=set(list_of_temperatures)
+            if list_of_temperatures
+            else None,
         )
 
 
-class TiledAuxiliary(AuxiliaryScan):
+class TiledAuxiliary(BaseAuxiliaryScan):
     tiled_id: str
     filename: str
     filepath: Path
     instrument_session_directory: Path
+    list_of_temperatures: list[int] | None = None
+
+    def _temperatures_match(self, required_temperatures: set[int] | None) -> bool:
+        if self.list_of_temperatures and required_temperatures:
+            return all(
+                _temperature_covered(temp, self.list_of_temperatures)
+                for temp in required_temperatures
+            )
+
+        return not self.list_of_temperatures and not required_temperatures

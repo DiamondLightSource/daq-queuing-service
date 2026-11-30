@@ -180,7 +180,7 @@ def test_get_suitable_tiled_background_makes_expected_searches(
                 instrument_session="cm12345-1",
                 pin=StandardsPin(capillary="fq1.0", contents=None),
                 time_per_pdf=10,
-                list_of_temperatures=[150, 250],
+                required_temperatures={150, 250},
                 q_max=30,
             ),
             TiledAuxiliary(
