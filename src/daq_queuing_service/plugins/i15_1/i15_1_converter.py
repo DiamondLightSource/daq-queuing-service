@@ -92,9 +92,16 @@ class I151Converter(Converter):
         call_history: list[BlueapiCallResponse],
     ) -> list[Task]:
         self._config_client.reset_cache()
+        queue_no_auxiliary = [
+            task
+            for task in queue
+            if isinstance(task.experiment, TaskRequest)
+            or not is_auxiliary_experiment(task.experiment)
+        ]
         if self._queue_params.add_auxiliary_scans:
-            return self._add_required_auxiliary_scans(current_task, queue)
-        return queue
+            return self._add_required_auxiliary_scans(current_task, queue_no_auxiliary)
+
+        return queue_no_auxiliary
 
     def construct_blueapi_calls(
         self,
@@ -220,13 +227,6 @@ class I151Converter(Converter):
                                 task.id,
                                 instrument_session,
                             )
-                        )
-
-                    if is_auxiliary_experiment(experiment):
-                        queued_auxiliary_scans[len(new_tasks)] = QueuedAuxiliary(
-                            index=len(new_tasks),
-                            task_id=task.id,
-                            auxiliary=AuxiliaryScan.from_experiment(experiment),
                         )
 
                 new_tasks.append(task)

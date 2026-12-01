@@ -60,7 +60,7 @@ def i15_1_tasks():
                     positionInContainer=ContainerPosition(position=2),
                 ),
                 experiment_definition=ExperimentDefinition(
-                    name="",
+                    name="experiment_1",
                     id="",
                     data={
                         "time_per_pdf": 5,
@@ -89,7 +89,7 @@ def i15_1_tasks():
                     positionInContainer=ContainerPosition(position=2),
                 ),
                 experiment_definition=ExperimentDefinition(
-                    name="",
+                    name="experiment_2",
                     id="",
                     data={
                         "time_per_pdf": 10,
@@ -118,7 +118,7 @@ def i15_1_tasks():
                     positionInContainer=ContainerPosition(position=2),
                 ),
                 experiment_definition=ExperimentDefinition(
-                    name="",
+                    name="experiment_3",
                     id="",
                     data={
                         "time_per_pdf": 10,
@@ -147,7 +147,7 @@ def i15_1_tasks():
                     positionInContainer=ContainerPosition(position=2),
                 ),
                 experiment_definition=ExperimentDefinition(
-                    name="",
+                    name="experiment_4",
                     id="",
                     data={
                         "time_per_pdf": 20,
@@ -173,7 +173,7 @@ def i15_1_tasks():
                     positionInContainer=ContainerPosition(position=2),
                 ),
                 experiment_definition=ExperimentDefinition(
-                    name="",
+                    name="experiment_5",
                     id="",
                     data={
                         "time_per_pdf": 25,
@@ -1045,13 +1045,20 @@ async def test_auxiliary_scans_have_their_own_required_tiled_auxiliaries_added_t
         instrument_session_directory=Path(""),
         filename="air_scan.nxs",
     )
-    background_not_found_in_tiled.return_value = air_tiled_scan
+
+    def background_in_tiled_if_air(
+        _,
+        required_auxiliary: AuxiliaryScan,
+        __,  # type:ignore
+    ) -> TiledAuxiliary | None:
+        if required_auxiliary.kind == AuxiliaryScanType.AIR:
+            return air_tiled_scan
+
+    background_not_found_in_tiled.side_effect = background_in_tiled_if_air
 
     await queue_with_i15_1_plugin.complete_call(
         air_scan, TaskResult(outcome="success", result=None, type="None")
     )
-    async with queue_with_i15_1_plugin._modifying:
-        queue_with_i15_1_plugin._sync()
 
     queue = await queue_with_i15_1_plugin.get_queue()
 
@@ -1328,3 +1335,33 @@ def test_no_wait_for_beam_queued_if_turned_off_in_queue_params(
         [TaskWithPosition.from_task(i15_1_tasks[0])], [], []
     )
     assert not any(call.task_request.name == "wait_for_beam" for call in blueapi_calls)
+
+
+async def test_if_moving_a_task_then_auxiliaries_move_with_it_and_are_not_duplicated(
+    queue_with_i15_1_plugin: TaskQueue,
+):
+    queue = await queue_with_i15_1_plugin.get_queue()
+
+    assert len(queue) == 9
+    assert [task.experiment.experiment_definition.name for task in queue[:5]] == [  # type: ignore
+        # Auxiliaries added to queue
+        ScanType.AIR,
+        ScanType.EMPTY_CAPILLARY,
+        ScanType.EMPTY_CAPILLARY,
+        ScanType.STANDARD_SAMPLE,
+        "experiment_1",
+    ]
+
+    last_task_id = queue[-1].id
+    await queue_with_i15_1_plugin.move_task(last_task_id, 0)
+    queue = await queue_with_i15_1_plugin.get_queue()
+
+    assert len(queue) == 9
+    assert [task.experiment.experiment_definition.name for task in queue[:5]] == [  # type: ignore
+        # Auxiliaries still first
+        ScanType.AIR,
+        ScanType.EMPTY_CAPILLARY,
+        ScanType.EMPTY_CAPILLARY,
+        ScanType.STANDARD_SAMPLE,
+        "experiment_5",
+    ]
