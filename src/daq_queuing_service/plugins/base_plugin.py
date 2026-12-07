@@ -3,6 +3,7 @@ from blueapi.worker.event import TaskError, TaskResult
 
 from daq_queuing_service.external_interaction.blueapi.blueapi_call import (
     BlueapiCall,
+    BlueapiCallResponse,
 )
 from daq_queuing_service.task_queue.task import (
     Experiment,
@@ -33,7 +34,7 @@ class QueuePlugin:
         current_task: TaskWithPosition | None,
         queue: list[Task],
         history: list[TaskWithPosition],
-        call_history: list[BlueapiCall],
+        call_history: list[BlueapiCallResponse],
     ) -> list[Task]:
         """This gets run whenever something changes in the queue, before
         'construct_blueapi_calls'. It is an opportunity to automatically modify the
@@ -50,7 +51,7 @@ class QueuePlugin:
                 exists.
             queue (list[Task]): List of tasks currently in the queue
             history (list[TaskWithPosition]): List of completed tasks
-            call_history (list[BlueapiCall]): List of completed blueapi calls
+            call_history (list[BlueapiCallResponse]): List of completed blueapi calls
 
         Returns:
             list[Task]: The new list of tasks in the queue
@@ -61,7 +62,7 @@ class QueuePlugin:
         self,
         queue: list[TaskWithPosition],
         history: list[TaskWithPosition],
-        call_history: list[BlueapiCall],
+        call_history: list[BlueapiCallResponse],
     ) -> list[BlueapiCall]:
         """Converts the list of queued tasks into a list of blueapi calls. This is
         needed if the queue contains ulims experiments, as these must be mapped onto
@@ -72,7 +73,7 @@ class QueuePlugin:
         Args:
             queue (list[TaskWithPosition]): List of tasks in the queue
             history (list[TaskWithPosition]): List of completed tasks
-            call_history (list[BlueapiCall]): List of completed blueapi calls
+            call_history (list[BlueapiCallResponse]): List of completed blueapi calls
 
         Returns:
             list[BlueapiCall]: List of blueapi calls to execute.

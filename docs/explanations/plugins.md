@@ -16,24 +16,21 @@ Subclass `QueuePlugin` and override the methods you need:
 from daq_queuing_service.plugins import QueuePlugin
 
 class MyPlugin(QueuePlugin):
-    def validate(self, experiments: list[TaskRequest | Experiment]):
-        ...
+    def validate(self, experiments: list[TaskRequest | Experiment]): ...
 
     def pre_process(
         self,
         queue: list[Task],
         history: list[TaskWithPosition],
         call_history: list[BlueapiCall],
-    ) -> list[Task]:
-        ...
+    ) -> list[Task]: ...
 
     def construct_blueapi_calls(
         self,
         queue: list[TaskWithPosition],
         history: list[TaskWithPosition],
         call_history: list[BlueapiCall],
-    ) -> list[BlueapiCall]:
-        ...
+    ) -> list[BlueapiCall]: ...
 ```
 
 ### `validate()`
