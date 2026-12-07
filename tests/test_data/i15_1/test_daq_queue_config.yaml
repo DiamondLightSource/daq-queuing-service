@@ -1,5 +1,5 @@
 plugin:
-  path: "daq_queuing_service.plugins.i15_1.i15_1_converter"
+  path: "daq_queuing_service.plugins.i15_1.i15_1_plugin"
   name: "I151Plugin"
 blueapi:
   api:

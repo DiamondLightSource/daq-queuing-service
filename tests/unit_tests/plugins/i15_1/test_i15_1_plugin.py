@@ -22,7 +22,7 @@ from daq_queuing_service.plugins.i15_1.auxiliary import (
     AuxiliaryScanType,
     TiledAuxiliary,
 )
-from daq_queuing_service.plugins.i15_1.i15_1_converter import I151Plugin
+from daq_queuing_service.plugins.i15_1.i15_1_plugin import I151Plugin
 from daq_queuing_service.plugins.i15_1.plans import ScanType
 from daq_queuing_service.task_queue.queue import TaskQueue
 from daq_queuing_service.task_queue.task import (
@@ -347,7 +347,7 @@ async def queue_with_i15_1_plugin(
 @pytest.fixture(autouse=True)
 def background_found_in_tiled():
     with patch(
-        "daq_queuing_service.plugins.i15_1.i15_1_converter.get_suitable_tiled_scan",
+        "daq_queuing_service.plugins.i15_1.i15_1_plugin.get_suitable_tiled_scan",
         MagicMock(
             return_value=TiledAuxiliary(
                 instrument_session="cm12345-1",
@@ -367,7 +367,7 @@ def background_found_in_tiled():
 @pytest.fixture()
 def background_not_found_in_tiled():
     with patch(
-        "daq_queuing_service.plugins.i15_1.i15_1_converter.get_suitable_tiled_scan",
+        "daq_queuing_service.plugins.i15_1.i15_1_plugin.get_suitable_tiled_scan",
         MagicMock(return_value=None),
     ) as mock_get_suitable_tiled_background:
         yield mock_get_suitable_tiled_background
@@ -758,7 +758,7 @@ def test_add_required_background_scans_does_not_add_the_same_background_twice(
 
     assert len(i15_1_tasks) == 5
     with patch(
-        "daq_queuing_service.plugins.i15_1.i15_1_converter.I151Plugin._get_required_auxiliary_scans",
+        "daq_queuing_service.plugins.i15_1.i15_1_plugin.I151Plugin._get_required_auxiliary_scans",
         fake_get_required_auxiliary_scans,
     ):
         new_tasks = i15_1_plugin._add_required_auxiliary_scans(None, i15_1_tasks)
