@@ -408,7 +408,7 @@ async def queue_with_i15_1_plugin(
     return queue
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture()
 def background_found_in_tiled():
     with patch(
         "daq_queuing_service.plugins.i15_1.i15_1_converter.get_suitable_tiled_scan",
@@ -1365,3 +1365,67 @@ async def test_if_moving_a_task_then_auxiliaries_move_with_it_and_are_not_duplic
         ScanType.STANDARD_SAMPLE,
         "experiment_5",
     ]
+
+
+async def test_standard_sample_does_not_get_queued_again_when_it_goes_to_in_progress(
+    queue_with_i15_1_plugin: TaskQueue, background_not_found_in_tiled: MagicMock
+):
+    air_tiled_scan = TiledAuxiliary(
+        instrument_session="cm12345-1",
+        tiled_id="fake_tiled_id",
+        pin=None,
+        time_per_pdf=25,
+        q_max=40,
+        filepath=Path(""),
+        instrument_session_directory=Path(""),
+        filename="air_scan.nxs",
+    )
+
+    empty_capillary_tiled_scan = TiledAuxiliary(
+        instrument_session="cm12345-1",
+        tiled_id="fake_tiled_id",
+        pin=StandardsPin(capillary="bs1.0", contents=None),
+        time_per_pdf=25,
+        q_max=40,
+        filepath=Path(""),
+        instrument_session_directory=Path(""),
+        filename="empty_capillary_scan.nxs",
+        requires=[air_tiled_scan],
+    )
+
+    def background_in_tiled_if_air(
+        _,
+        required_auxiliary: AuxiliaryScan,
+        __,  # type:ignore
+    ) -> TiledAuxiliary | None:
+        if required_auxiliary.kind == AuxiliaryScanType.AIR:
+            return air_tiled_scan
+        if required_auxiliary.kind == AuxiliaryScanType.EMPTY_CAPILLARY:
+            return empty_capillary_tiled_scan
+
+    background_not_found_in_tiled.side_effect = background_in_tiled_if_air
+
+    assert isinstance(queue_with_i15_1_plugin._converter, I151Converter)
+    await queue_with_i15_1_plugin.sync()
+
+    first_task = await queue_with_i15_1_plugin.get_task_by_position(0)
+
+    assert (
+        first_task
+        and isinstance(first_task.experiment, Experiment)
+        and first_task.experiment.experiment_definition.name
+        == AuxiliaryScanType.STANDARD_SAMPLE
+    )
+
+    await queue_with_i15_1_plugin.sync()
+
+    assert len(queue_with_i15_1_plugin._queue) == 6
+    assert (
+        queue_with_i15_1_plugin._call_queue[0].parent_task_id
+        in queue_with_i15_1_plugin._queue
+    )
+
+    # Put standard sample task in progress
+    await queue_with_i15_1_plugin.get_next_call_once_available()
+
+    assert len(queue_with_i15_1_plugin._queue) == 6
