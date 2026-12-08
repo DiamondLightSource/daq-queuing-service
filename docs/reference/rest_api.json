@@ -663,6 +663,9 @@
           "logging": {
             "$ref": "#/components/schemas/LoggingConfig"
           },
+          "impersonation": {
+            "$ref": "#/components/schemas/ImpersonationConfig"
+          },
           "instrument": {
             "anyOf": [
               {
@@ -1034,6 +1037,23 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "ImpersonationConfig": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": true
+          },
+          "mode": {
+            "type": "string",
+            "const": "run_as_caller",
+            "title": "Mode",
+            "default": "run_as_caller"
+          }
+        },
+        "type": "object",
+        "title": "ImpersonationConfig"
       },
       "LoggingConfig": {
         "properties": {
