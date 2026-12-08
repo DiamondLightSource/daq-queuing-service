@@ -116,7 +116,7 @@ def create_app(config: AppConfig, dev: bool = False) -> FastAPI:
     )
 
     app.state.queue = TaskQueue(
-        converter, broadcaster, runtime_client, config.instrument
+        converter, broadcaster, config.impersonation, runtime_client, config.instrument
     )
 
     app.state.worker = QueueWorker(

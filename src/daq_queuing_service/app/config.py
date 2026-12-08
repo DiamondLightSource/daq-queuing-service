@@ -43,6 +43,12 @@ class LoggingConfig(BaseModel):
     graylog: GraylogConfig = Field(default_factory=GraylogConfig)
 
 
+class ImpersonationConfig(BaseModel):
+    enabled: bool = True
+    # Can extend/remove this once we decide about running as experiment owner
+    mode: Literal["run_as_caller"] = "run_as_caller"
+
+
 class AppConfig(BaseModel):
     blueapi: BlueapiConfig
     converter: ConverterConfig
@@ -50,6 +56,7 @@ class AppConfig(BaseModel):
     authorisation_whitelist: list[str] | None = None
     runtime_estimation: RuntimeEstimationConfig | None = None
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
+    impersonation: ImpersonationConfig = Field(default_factory=ImpersonationConfig)
     instrument: str | None = None
 
 

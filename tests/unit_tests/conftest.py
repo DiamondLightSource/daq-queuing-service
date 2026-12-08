@@ -16,6 +16,7 @@ from daq_queuing_service.app.app import create_app
 from daq_queuing_service.app.authentication import User
 from daq_queuing_service.app.config import (
     AppConfig,
+    ImpersonationConfig,
     LoggingHandlerConfig,
     load_config,
 )
@@ -128,7 +129,12 @@ async def task_queue_no_runtime(
     tasks: list[Task],
     converter: Converter,
 ):
-    queue = TaskQueue(converter=converter, broadcaster=Broadcaster(), instrument="ixx")
+    queue = TaskQueue(
+        converter=converter,
+        broadcaster=Broadcaster(),
+        instrument="ixx",
+        impersonation_config=ImpersonationConfig(),
+    )
     await queue.add_tasks(tasks)
     await queue.resume_queue()
     return queue
@@ -170,7 +176,11 @@ async def task_queue_one_to_many(tasks: list[Task]):
     converter = Converter()
     converter.construct_blueapi_calls = construct_blueapi_calls
 
-    queue = TaskQueue(converter=converter, broadcaster=Broadcaster())
+    queue = TaskQueue(
+        converter=converter,
+        broadcaster=Broadcaster(),
+        impersonation_config=ImpersonationConfig(),
+    )
     await queue.add_tasks(tasks)
     await queue.resume_queue()
     return queue
