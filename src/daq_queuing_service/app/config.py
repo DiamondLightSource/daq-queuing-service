@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from blueapi.config import OIDCConfig, RestConfig, StompConfig
+from blueapi.config import OIDCConfig, RestConfig
 from pydantic import BaseModel, Field
 
 CONFIG_PATH = "/etc/config/config.yaml"
@@ -19,7 +19,6 @@ class ConverterConfig(BaseModel):
 
 
 class BlueapiConfig(BaseModel):
-    stomp: StompConfig = Field(default_factory=StompConfig)
     api: RestConfig = Field(default_factory=RestConfig)
 
 
