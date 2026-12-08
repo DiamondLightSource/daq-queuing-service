@@ -45,6 +45,7 @@ def _get_mock_blueapi_client(
 
     def mock_run_task(
         task_request: TaskRequest,
+        fedid: str,
         on_event: OnAnyEvent,
     ) -> BlueapiResult[
         TaskStatus,

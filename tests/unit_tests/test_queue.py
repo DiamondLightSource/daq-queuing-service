@@ -10,6 +10,7 @@ from blueapi.service.model import TaskRequest
 from blueapi.worker.event import TaskError, TaskResult
 from pytest import LogCaptureFixture
 
+from daq_queuing_service.app.authentication import User
 from daq_queuing_service.broadcaster import Broadcaster
 from daq_queuing_service.external_interaction.blueapi.blueapi_call import (
     BlueapiCall,
@@ -308,11 +309,12 @@ async def test_get_queue_only_returns_tasks_in_queue(
                     tiled_ids=[],
                     scan_ids=[],
                     runtime=None,
+                    run_as="abc12345",
                 )
             ],
             position=0,
             kind=TaskKind.EXPERIMENT,
-            user=None,
+            user=User(fedid="abc12345"),
             runtime=None,
             estimated_runtime=100,
         ),
@@ -340,11 +342,12 @@ async def test_get_queue_only_returns_tasks_in_queue(
                     tiled_ids=[],
                     scan_ids=[],
                     runtime=None,
+                    run_as="abc12345",
                 )
             ],
             position=1,
             kind=TaskKind.EXPERIMENT,
-            user=None,
+            user=User(fedid="abc12345"),
             runtime=None,
             estimated_runtime=100,
         ),
@@ -372,11 +375,12 @@ async def test_get_queue_only_returns_tasks_in_queue(
                     tiled_ids=[],
                     scan_ids=[],
                     runtime=None,
+                    run_as="abc12345",
                 )
             ],
             position=2,
             kind=TaskKind.EXPERIMENT,
-            user=None,
+            user=User(fedid="abc12345"),
             runtime=None,
             estimated_runtime=100,
         ),
@@ -419,11 +423,12 @@ async def test_get_history_only_returns_tasks_in_history(
                     tiled_ids=[],
                     scan_ids=[],
                     runtime=59,
+                    run_as="abc12345",
                 )
             ],
             position=None,
             kind=TaskKind.EXPERIMENT,
-            user=None,
+            user=User(fedid="abc12345"),
             runtime=59,
             estimated_runtime=100,
         ),
@@ -451,11 +456,12 @@ async def test_get_history_only_returns_tasks_in_history(
                     tiled_ids=[],
                     scan_ids=[],
                     runtime=59,
+                    run_as="abc12345",
                 )
             ],
             position=None,
             kind=TaskKind.EXPERIMENT,
-            user=None,
+            user=User(fedid="abc12345"),
             runtime=59,
             estimated_runtime=100,
         ),
@@ -499,11 +505,12 @@ async def test_get_tasks_returns_tasks_in_queue_and_history(
                     tiled_ids=[],
                     scan_ids=[],
                     runtime=59,
+                    run_as="abc12345",
                 )
             ],
             position=None,
             kind=TaskKind.EXPERIMENT,
-            user=None,
+            user=User(fedid="abc12345"),
             runtime=59,
             estimated_runtime=100,
         ),
@@ -531,11 +538,12 @@ async def test_get_tasks_returns_tasks_in_queue_and_history(
                     tiled_ids=[],
                     scan_ids=[],
                     runtime=59,
+                    run_as="abc12345",
                 )
             ],
             position=None,
             kind=TaskKind.EXPERIMENT,
-            user=None,
+            user=User(fedid="abc12345"),
             runtime=59,
             estimated_runtime=100,
         ),
@@ -563,11 +571,12 @@ async def test_get_tasks_returns_tasks_in_queue_and_history(
                     tiled_ids=[],
                     scan_ids=[],
                     runtime=None,
+                    run_as="abc12345",
                 )
             ],
             position=0,
             kind=TaskKind.EXPERIMENT,
-            user=None,
+            user=User(fedid="abc12345"),
             runtime=None,
             estimated_runtime=100,
         ),
@@ -595,11 +604,12 @@ async def test_get_tasks_returns_tasks_in_queue_and_history(
                     tiled_ids=[],
                     scan_ids=[],
                     runtime=None,
+                    run_as="abc12345",
                 )
             ],
             position=1,
             kind=TaskKind.EXPERIMENT,
-            user=None,
+            user=User(fedid="abc12345"),
             runtime=None,
             estimated_runtime=100,
         ),
@@ -627,11 +637,12 @@ async def test_get_tasks_returns_tasks_in_queue_and_history(
                     tiled_ids=[],
                     scan_ids=[],
                     runtime=None,
+                    run_as="abc12345",
                 )
             ],
             position=2,
             kind=TaskKind.EXPERIMENT,
-            user=None,
+            user=User(fedid="abc12345"),
             runtime=None,
             estimated_runtime=100,
         ),
@@ -981,6 +992,7 @@ async def test_get_call_queue_returns_calls_in_call_queue(
             tiled_ids=[],
             scan_ids=[],
             runtime=None,
+            run_as="abc12345",
         ),
         BlueapiCallResponse(
             task_request=TaskRequest(name="test", params={}, instrument_session=""),
@@ -994,6 +1006,7 @@ async def test_get_call_queue_returns_calls_in_call_queue(
             tiled_ids=[],
             scan_ids=[],
             runtime=None,
+            run_as="abc12345",
         ),
         BlueapiCallResponse(
             task_request=TaskRequest(name="test", params={}, instrument_session=""),
@@ -1007,6 +1020,7 @@ async def test_get_call_queue_returns_calls_in_call_queue(
             tiled_ids=[],
             scan_ids=[],
             runtime=None,
+            run_as="abc12345",
         ),
     ]
 
@@ -1032,6 +1046,7 @@ async def test_get_call_history_returns_calls_in_call_history(
             tiled_ids=[],
             scan_ids=[],
             runtime=59,
+            run_as="abc12345",
         ),
         BlueapiCallResponse(
             task_request=TaskRequest(name="test", params={}, instrument_session=""),
@@ -1045,6 +1060,7 @@ async def test_get_call_history_returns_calls_in_call_history(
             tiled_ids=[],
             scan_ids=[],
             runtime=59,
+            run_as="abc12345",
         ),
     ]
 

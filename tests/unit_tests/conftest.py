@@ -85,6 +85,7 @@ def tasks() -> list[Task]:
                 sample=make_sample(f"test_8_{i}", str(i), composition="chemical"),
             ),
             id=str(i),
+            user=User(fedid="abc12345"),
         )
         for i in range(5)
     ]

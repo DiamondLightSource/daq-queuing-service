@@ -65,7 +65,9 @@ class QueueWorker:
         LOGGER.info(f"Sending call {call} to BlueAPI")
 
         result = self._client.run_task(
-            call.task_request, on_event=partial(self._on_blueapi_event, call=call)
+            call.task_request,
+            call.run_as,
+            on_event=partial(self._on_blueapi_event, call=call),
         )
 
         if result.error:

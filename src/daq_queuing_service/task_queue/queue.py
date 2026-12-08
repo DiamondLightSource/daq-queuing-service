@@ -237,6 +237,10 @@ class TaskQueue:
         except Exception as e:
             raise ConverterError(e) from e
 
+        for call in new_calls:
+            parent_task = self._tasks[call.parent_task_id]
+            call.run_as = parent_task.user.fedid if parent_task.user else None
+
         self._call_queue.extend(new_calls)
 
         for call in new_calls:
