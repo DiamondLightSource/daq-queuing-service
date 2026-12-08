@@ -1,5 +1,5 @@
 from collections.abc import Iterable
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, call
 
 import pytest
 from blueapi.client import BlueapiRestClient
@@ -114,3 +114,41 @@ def test_blueapi_adapter_run_task_adds_new_token_source_with_fedid_to_rest_clien
         isinstance(blueapi_client.session_manager, UDCTokenSource)
         and blueapi_client.session_manager._fedid == "abc12345"
     )
+
+
+def test_run_task_catches_error_if_run_blocking_ends_without_complete_status():
+    blueapi_client = BlueapiRestClient()
+    blueapi_client.run_blocking = MagicMock()
+    blueapi_adapter = BlueapiClientAdapter(client=blueapi_client)
+    result = blueapi_adapter.run_task(
+        TaskRequest(name="sleep", params={"time": 10}, instrument_session="abc"),
+        "abc12345",
+    )
+    assert (
+        isinstance(result.error, BlueskyRemoteControlError)
+        and str(result.error) == "Connection closed before plan completed."
+    )
+
+    assert result.value is None
+
+
+def test_run_task_calls_on_event_with_every_event():
+    blueapi_client = BlueapiRestClient()
+
+    events = [MagicMock(), MagicMock(), MagicMock()]
+    on_event = MagicMock()
+
+    def run_blocking(
+        req: TaskRequest,
+    ) -> Iterable[DataEvent | WorkerEvent | ProgressEvent]:
+        yield from events
+
+    blueapi_client.run_blocking = run_blocking
+    blueapi_adapter = BlueapiClientAdapter(client=blueapi_client)
+    blueapi_adapter.run_task(
+        TaskRequest(name="sleep", params={"time": 10}, instrument_session="abc"),
+        "abc12345",
+        on_event,
+    )
+    assert on_event.call_count == 3
+    assert on_event.call_args_list == [call(event) for event in events]
