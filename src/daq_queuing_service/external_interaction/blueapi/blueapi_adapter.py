@@ -1,8 +1,7 @@
-import asyncio
 from dataclasses import dataclass
 from typing import Generic, TypeVar
 
-from blueapi.client import BlueapiClient
+from blueapi.client import BlueapiRestClient
 from blueapi.client.event_bus import OnAnyEvent
 from blueapi.client.rest import (
     BlueskyRemoteControlError,
@@ -11,8 +10,9 @@ from blueapi.client.rest import (
     UnknownPlanError,
 )
 from blueapi.service.model import TaskRequest
-from blueapi.worker import TaskStatus, WorkerState
+from blueapi.worker import TaskStatus, WorkerEvent, WorkerState
 
+from daq_queuing_service.external_interaction.blueapi.token_source import UDCTokenSource
 from daq_queuing_service.log import LOGGER
 
 T = TypeVar("T")
@@ -32,21 +32,22 @@ class BlueapiResult(Generic[T, E]):
 class BlueapiClientAdapter:
     def __init__(
         self,
-        client: BlueapiClient,
+        client: BlueapiRestClient,
     ):
         self._client = client
 
-    async def get_state(self) -> BlueapiResult[WorkerState, ServiceUnavailableError]:
+    def get_state(self) -> BlueapiResult[WorkerState, ServiceUnavailableError]:
         try:
-            state = await asyncio.to_thread(self._client.get_state)
+            state = self._client.get_state()
             return BlueapiResult(value=state)
         except ServiceUnavailableError as e:
             LOGGER.error(f"Lost connection to blueapi: {e}")
             return BlueapiResult(error=e)
 
-    async def run_task(
+    def run_task(
         self,
         task_request: TaskRequest,
+        fedid: str | None = None,
         on_event: OnAnyEvent | None = None,
     ) -> BlueapiResult[
         TaskStatus,
@@ -55,11 +56,20 @@ class BlueapiClientAdapter:
         | UnknownPlanError
         | ServiceUnavailableError,
     ]:
+        self._client.session_manager = UDCTokenSource(fedid_to_impersonate=fedid)  # type: ignore
         try:
-            task_status = await asyncio.to_thread(
-                self._client.run_task, task_request, on_event=on_event
-            )
-            return BlueapiResult(value=task_status)
+            for event in self._client.run_blocking(task_request):
+                if on_event:
+                    on_event(event)
+
+                if isinstance(event, WorkerEvent) and event.is_complete():
+                    if event.task_status is None:
+                        raise BlueskyRemoteControlError(
+                            "Server completed without task status"
+                        )
+                    return BlueapiResult(value=event.task_status)
+
+            raise BlueskyRemoteControlError("Connection closed before plan completed.")
         except (
             BlueskyRemoteControlError,
             InvalidParametersError,
