@@ -56,6 +56,7 @@ class BlueapiClientAdapter:
         | UnknownPlanError
         | ServiceUnavailableError,
     ]:
+        #  Waiting on https://github.com/DiamondLightSource/blueapi/pull/1553
         self._client.session_manager = UDCTokenSource(fedid_to_impersonate=fedid)  # type: ignore
         try:
             for event in self._client.run_blocking(task_request):
@@ -70,6 +71,7 @@ class BlueapiClientAdapter:
                     return BlueapiResult(value=event.task_status)
 
             raise BlueskyRemoteControlError("Connection closed before plan completed.")
+
         except (
             BlueskyRemoteControlError,
             InvalidParametersError,

@@ -107,9 +107,7 @@ def create_app(config: AppConfig, dev: bool = False) -> FastAPI:
 
     token_source = UDCTokenSource()
 
-    #  Waiting on https://github.com/DiamondLightSource/blueapi/pull/1553
-    blueapi_client = BlueapiRestClient(config.blueapi.api, token_source)  # type: ignore
-    blueapi_client_adapter = BlueapiClientAdapter(blueapi_client)
+    blueapi_client_adapter = BlueapiClientAdapter(BlueapiRestClient(config.blueapi.api))
 
     runtime_client = (
         RuntimeEstimatorClient(config.runtime_estimation.url, token_source)
