@@ -64,10 +64,7 @@ class BlueapiClientAdapter:
                     on_event(event)
 
                 if isinstance(event, WorkerEvent) and event.is_complete():
-                    if event.task_status is None:
-                        raise BlueskyRemoteControlError(
-                            "Server completed without task status"
-                        )
+                    assert event.task_status
                     return BlueapiResult(value=event.task_status)
 
             raise BlueskyRemoteControlError("Connection closed before plan completed.")
