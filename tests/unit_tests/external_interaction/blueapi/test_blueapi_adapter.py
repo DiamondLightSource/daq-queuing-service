@@ -103,6 +103,7 @@ def test_blueapi_result_must_have_exactly_one_of_value_or_error_set(
 
 def test_blueapi_adapter_run_task_adds_new_token_source_with_fedid_to_rest_client():
     blueapi_client = BlueapiRestClient()
+    blueapi_client.run_blocking = MagicMock()
     blueapi_adapter = BlueapiClientAdapter(client=blueapi_client)
     assert blueapi_client.session_manager is None
     blueapi_adapter.run_task(
