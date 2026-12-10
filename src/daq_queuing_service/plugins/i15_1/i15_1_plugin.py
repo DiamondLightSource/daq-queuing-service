@@ -21,6 +21,7 @@ from daq_queuing_service.plugins.base_plugin import QueuePlugin
 from daq_queuing_service.plugins.i15_1.auxiliary import (
     AuxiliaryScan,
     AuxiliaryScanType,
+    FrozenAuxiliary,
     TiledAuxiliary,
     is_auxiliary_experiment,
 )
@@ -245,7 +246,7 @@ class I151Plugin(QueuePlugin):
             current_task
             and isinstance(current_task.experiment, Experiment)
             and is_auxiliary_experiment(current_task.experiment)
-            and AuxiliaryScan.from_experiment(current_task.experiment).is_suitable(
+            and FrozenAuxiliary.from_experiment(current_task.experiment).is_suitable(
                 required_auxiliary
             )
         ):
