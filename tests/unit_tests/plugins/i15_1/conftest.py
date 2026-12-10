@@ -13,7 +13,7 @@ from daq_config_server.models.i15_1 import (
 )
 from daq_config_server.testing import MockServerResponse
 
-from daq_queuing_service.plugins.i15_1.i15_1_converter import (
+from daq_queuing_service.plugins.i15_1.i15_1_plugin import (
     QUEUE_PARAMS_CONFIG_PATH,
     STANDARDS_PUCK_CONFIG_PATH,
 )
