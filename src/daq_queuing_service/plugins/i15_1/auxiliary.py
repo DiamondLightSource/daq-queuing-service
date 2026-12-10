@@ -235,11 +235,7 @@ class AuxiliaryScan(BaseAuxiliaryScan):
         )
 
 
-class TiledAuxiliary(BaseAuxiliaryScan):
-    tiled_id: str
-    filename: str
-    filepath: Path
-    instrument_session_directory: Path
+class FrozenAuxiliary(BaseAuxiliaryScan):
     list_of_temperatures: list[int] | None = None
 
     def _temperatures_match(self, required_temperatures: set[int] | None) -> bool:
@@ -250,3 +246,20 @@ class TiledAuxiliary(BaseAuxiliaryScan):
             )
 
         return not self.list_of_temperatures and not required_temperatures
+
+    @classmethod
+    def from_experiment(cls, experiment: Experiment) -> "FrozenAuxiliary":
+        aux = AuxiliaryScan.from_experiment(experiment)
+        return cls(
+            list_of_temperatures=experiment.experiment_definition.data.get(
+                "list_of_temperatures"
+            ),
+            **aux.model_dump(),
+        )
+
+
+class TiledAuxiliary(FrozenAuxiliary):
+    tiled_id: str
+    filename: str
+    filepath: Path
+    instrument_session_directory: Path
