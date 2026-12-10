@@ -695,8 +695,8 @@
           "blueapi": {
             "$ref": "#/components/schemas/BlueapiConfig"
           },
-          "converter": {
-            "$ref": "#/components/schemas/ConverterConfig"
+          "plugin": {
+            "$ref": "#/components/schemas/PluginConfig"
           },
           "oidc": {
             "anyOf": [
@@ -750,7 +750,7 @@
         "type": "object",
         "required": [
           "blueapi",
-          "converter"
+          "plugin"
         ],
         "title": "AppConfig"
       },
@@ -992,24 +992,6 @@
         ],
         "title": "ContainerPosition"
       },
-      "ConverterConfig": {
-        "properties": {
-          "path": {
-            "type": "string",
-            "title": "Path"
-          },
-          "name": {
-            "type": "string",
-            "title": "Name"
-          }
-        },
-        "type": "object",
-        "required": [
-          "path",
-          "name"
-        ],
-        "title": "ConverterConfig"
-      },
       "Experiment": {
         "properties": {
           "name": {
@@ -1199,6 +1181,24 @@
           "Pause requested by plugin"
         ],
         "title": "PauseReason"
+      },
+      "PluginConfig": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "name"
+        ],
+        "title": "PluginConfig"
       },
       "QueueState": {
         "properties": {
