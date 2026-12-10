@@ -2,7 +2,7 @@ from abc import abstractmethod
 from collections.abc import Sequence
 from enum import StrEnum
 from pathlib import Path
-from typing import Literal, Self
+from typing import Literal, NoReturn, Self
 
 from daq_config_server.models.i15_1.standards_puck import StandardsPin
 from pydantic import BaseModel, ConfigDict, Field, computed_field
@@ -201,8 +201,21 @@ class AuxiliaryScan(BaseAuxiliaryScan):
 
         return not self.required_temperatures and not required_temperatures
 
+
+class FrozenAuxiliary(BaseAuxiliaryScan):
+    list_of_temperatures: list[int] | None = None
+
+    def _temperatures_match(self, required_temperatures: set[int] | None) -> bool:
+        if self.list_of_temperatures and required_temperatures:
+            return all(
+                _temperature_covered(temp, self.list_of_temperatures)
+                for temp in required_temperatures
+            )
+
+        return not self.list_of_temperatures and not required_temperatures
+
     @classmethod
-    def from_experiment(cls, experiment: Experiment) -> "AuxiliaryScan":
+    def from_experiment(cls, experiment: Experiment) -> Self:
         assert is_auxiliary_experiment(experiment), (
             f"This experiment is not a background scan: {experiment}"
         )
@@ -229,32 +242,7 @@ class AuxiliaryScan(BaseAuxiliaryScan):
             ),
             # This doesn't really work as we lose the initial required temps.
             # Wait for https://github.com/DiamondLightSource/daq-queuing-service/pull/197
-            required_temperatures=set(list_of_temperatures)
-            if list_of_temperatures
-            else None,
-        )
-
-
-class FrozenAuxiliary(BaseAuxiliaryScan):
-    list_of_temperatures: list[int] | None = None
-
-    def _temperatures_match(self, required_temperatures: set[int] | None) -> bool:
-        if self.list_of_temperatures and required_temperatures:
-            return all(
-                _temperature_covered(temp, self.list_of_temperatures)
-                for temp in required_temperatures
-            )
-
-        return not self.list_of_temperatures and not required_temperatures
-
-    @classmethod
-    def from_experiment(cls, experiment: Experiment) -> "FrozenAuxiliary":
-        aux = AuxiliaryScan.from_experiment(experiment)
-        return cls(
-            list_of_temperatures=experiment.experiment_definition.data.get(
-                "list_of_temperatures"
-            ),
-            **aux.model_dump(),
+            list_of_temperatures=list_of_temperatures if list_of_temperatures else None,
         )
 
 
@@ -263,3 +251,10 @@ class TiledAuxiliary(FrozenAuxiliary):
     filename: str
     filepath: Path
     instrument_session_directory: Path
+
+    @classmethod
+    def from_experiment(cls, experiment: Experiment) -> NoReturn:
+        raise NotImplementedError(
+            "It does not make sense to instantiate a TiledAuxiliary from an experiment"
+            + " object. It should be instantiated from tiled data"
+        )
