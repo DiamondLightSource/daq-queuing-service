@@ -46,7 +46,7 @@ from .conftest import make_sample
 pytest_plugins = ("pytest_asyncio",)
 
 
-class AddSleepBeforePlanPlugin(Converter):
+class AddSleepBeforePlanPlugin(QueuePlugin):
     """Plugin that adds a 10 second sleep before each plan"""
 
     def pre_process(
