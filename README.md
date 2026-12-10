@@ -33,7 +33,7 @@ uv sync --group dev
 source .venv/bin/activate
 uv pip install -e `PATH_TO_CRYSTALLOGRAPHY_BLUESKY`
 blueapi --config tests/test_data/i15_1/test_blueapi_config.yaml serve                           # Local blueapi pointing at i15-1 plans
-daq-queuing-service --config tests/test_data/i15_1/test_daq_queue_config.yaml -p 8001 --dev     # Local queue service pointing at i15-1 converters
+daq-queuing-service --config tests/test_data/i15_1/test_daq_queue_config.yaml -p 8001 --dev     # Local queue service pointing at i15-1 plugin
 ```
 
 <!-- README only content. Anything below this line won't be included in index.md -->
