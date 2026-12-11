@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from unittest.mock import ANY, MagicMock, patch
+from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 import pytest
 from blueapi.client.event_bus import OnAnyEvent
@@ -37,7 +37,7 @@ def _get_mock_blueapi_client(
     mock_events: list[WorkerEvent | ProgressEvent | DataEvent] | None = None,
 ):
     client = BlueapiClientAdapter(client=MagicMock())
-    client.get_state = MagicMock(
+    client.get_state = AsyncMock(
         return_value=BlueapiResult(value=WorkerState.IDLE)
         if not isinstance(error, ServiceUnavailableError)
         else BlueapiResult(error=ServiceUnavailableError())
@@ -72,7 +72,7 @@ def _get_mock_blueapi_client(
             error=error,
         )
 
-    client.run_task = MagicMock(side_effect=mock_run_task)
+    client.run_task = AsyncMock(side_effect=mock_run_task)
     return client
 
 
@@ -265,7 +265,7 @@ async def test__wait_for_next_task_polls_until_blueapi_ready(worker: QueueWorker
 
     i = 0
 
-    def mock_get_state():
+    async def mock_get_state():
         nonlocal i
         if i >= 5:
             result: BlueapiResult[WorkerState, ServiceUnavailableError] = BlueapiResult(
@@ -276,7 +276,7 @@ async def test__wait_for_next_task_polls_until_blueapi_ready(worker: QueueWorker
         i += 1
         return result
 
-    client.get_state = MagicMock(side_effect=mock_get_state)
+    client.get_state = AsyncMock(side_effect=mock_get_state)
     worker._client = client
 
     await worker._wait_for_next_task()
@@ -331,7 +331,7 @@ async def test_run_task_called_with_fedid_attached_to_call(
 
     first_call = first_task.blueapi_calls[0]
 
-    assert isinstance(worker._client.run_task, MagicMock)
+    assert isinstance(worker._client.run_task, AsyncMock)
     worker._client.run_task.assert_called_once_with(
         first_call.task_request, "abc12345", on_event=ANY
     )

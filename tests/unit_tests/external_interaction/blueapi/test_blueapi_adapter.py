@@ -21,25 +21,25 @@ from daq_queuing_service.external_interaction.blueapi.blueapi_adapter import (
 from daq_queuing_service.external_interaction.blueapi.token_source import UDCTokenSource
 
 
-def test_blueapi_adapter_get_state_returns_blueapi_response_with_state():
+async def test_blueapi_adapter_get_state_returns_blueapi_response_with_state():
     blueapi_client = BlueapiRestClient()
     blueapi_client.get_state = MagicMock(return_value=WorkerState.PANICKED)
     blueapi_adapter = BlueapiClientAdapter(client=blueapi_client)
-    result = blueapi_adapter.get_state()
+    result = await blueapi_adapter.get_state()
     assert result.value == WorkerState.PANICKED
     assert result.error is None
 
 
-def test_blueapi_adapter_get_state_returns_error_if_raised():
+async def test_blueapi_adapter_get_state_returns_error_if_raised():
     blueapi_client = BlueapiRestClient()
     blueapi_client.get_state = MagicMock(side_effect=ServiceUnavailableError)
     blueapi_adapter = BlueapiClientAdapter(client=blueapi_client)
-    result = blueapi_adapter.get_state()
+    result = await blueapi_adapter.get_state()
     assert result.value is None
     assert isinstance(result.error, ServiceUnavailableError)
 
 
-def test_blueapi_adapter_run_task_returns_blueapi_response_with_task_response():
+async def test_blueapi_adapter_run_task_returns_blueapi_response_with_task_response():
     blueapi_client = BlueapiRestClient()
 
     def run_blocking(
@@ -60,7 +60,7 @@ def test_blueapi_adapter_run_task_returns_blueapi_response_with_task_response():
     blueapi_client.run_blocking = run_blocking
     blueapi_adapter = BlueapiClientAdapter(client=blueapi_client)
 
-    result = blueapi_adapter.run_task(
+    result = await blueapi_adapter.run_task(
         TaskRequest(name="sleep", params={"time": 10}, instrument_session="abc")
     )
     assert result.value == TaskStatus(
@@ -81,12 +81,17 @@ def test_blueapi_adapter_run_task_returns_blueapi_response_with_task_response():
         ServiceUnavailableError(),
     ],
 )
-def test_blueapi_adapter_run_task_returns_error_if_raised(error: Exception):
+async def test_blueapi_adapter_run_task_returns_error_if_raised(error: Exception):
     blueapi_client = BlueapiRestClient()
-    blueapi_client.run_blocking = MagicMock(side_effect=error)
+
+    def error_generator(*_):
+        raise error
+        yield
+
+    blueapi_client.run_blocking = MagicMock(side_effect=error_generator)
     blueapi_adapter = BlueapiClientAdapter(client=blueapi_client)
 
-    result = blueapi_adapter.run_task(
+    result = await blueapi_adapter.run_task(
         TaskRequest(name="sleep", params={"time": 10}, instrument_session="abc")
     )
     assert result.value is None
@@ -101,12 +106,12 @@ def test_blueapi_result_must_have_exactly_one_of_value_or_error_set(
         BlueapiResult(value=value, error=error)
 
 
-def test_blueapi_adapter_run_task_adds_new_token_source_with_fedid_to_rest_client():
+async def test_run_task_adds_new_token_source_with_fedid_to_rest_client():
     blueapi_client = BlueapiRestClient()
     blueapi_client.run_blocking = MagicMock()
     blueapi_adapter = BlueapiClientAdapter(client=blueapi_client)
     assert blueapi_client.session_manager is None
-    blueapi_adapter.run_task(
+    await blueapi_adapter.run_task(
         TaskRequest(name="sleep", params={"time": 10}, instrument_session="abc"),
         "abc12345",
     )
@@ -116,11 +121,11 @@ def test_blueapi_adapter_run_task_adds_new_token_source_with_fedid_to_rest_clien
     )
 
 
-def test_run_task_catches_error_if_run_blocking_ends_without_complete_status():
+async def test_run_task_catches_error_if_run_blocking_ends_without_complete_status():
     blueapi_client = BlueapiRestClient()
     blueapi_client.run_blocking = MagicMock()
     blueapi_adapter = BlueapiClientAdapter(client=blueapi_client)
-    result = blueapi_adapter.run_task(
+    result = await blueapi_adapter.run_task(
         TaskRequest(name="sleep", params={"time": 10}, instrument_session="abc"),
         "abc12345",
     )
@@ -132,7 +137,7 @@ def test_run_task_catches_error_if_run_blocking_ends_without_complete_status():
     assert result.value is None
 
 
-def test_run_task_calls_on_event_with_every_event():
+async def test_run_task_calls_on_event_with_every_event():
     blueapi_client = BlueapiRestClient()
 
     events = [MagicMock(), MagicMock(), MagicMock()]
@@ -145,7 +150,7 @@ def test_run_task_calls_on_event_with_every_event():
 
     blueapi_client.run_blocking = run_blocking
     blueapi_adapter = BlueapiClientAdapter(client=blueapi_client)
-    blueapi_adapter.run_task(
+    await blueapi_adapter.run_task(
         TaskRequest(name="sleep", params={"time": 10}, instrument_session="abc"),
         "abc12345",
         on_event,

@@ -1,3 +1,4 @@
+import asyncio
 from dataclasses import dataclass
 from typing import Generic, TypeVar
 
@@ -36,15 +37,15 @@ class BlueapiClientAdapter:
     ):
         self._client = client
 
-    def get_state(self) -> BlueapiResult[WorkerState, ServiceUnavailableError]:
+    async def get_state(self) -> BlueapiResult[WorkerState, ServiceUnavailableError]:
         try:
-            state = self._client.get_state()
+            state = await asyncio.to_thread(self._client.get_state)
             return BlueapiResult(value=state)
         except ServiceUnavailableError as e:
             LOGGER.error(f"Lost connection to blueapi: {e}")
             return BlueapiResult(error=e)
 
-    def run_task(
+    async def run_task(
         self,
         task_request: TaskRequest,
         fedid: str | None = None,
@@ -58,16 +59,20 @@ class BlueapiClientAdapter:
     ]:
         #  Waiting on https://github.com/DiamondLightSource/blueapi/pull/1553
         self._client.session_manager = UDCTokenSource(fedid_to_impersonate=fedid)  # type: ignore
+        blocking_iterator = iter(self._client.run_blocking(task_request))
         try:
-            for event in self._client.run_blocking(task_request):
+            while True:
+                event = await asyncio.to_thread(next, blocking_iterator, None)
+                if event is None:
+                    raise BlueskyRemoteControlError(
+                        "Connection closed before plan completed."
+                    )
                 if on_event:
                     on_event(event)
 
                 if isinstance(event, WorkerEvent) and event.is_complete():
                     assert event.task_status
                     return BlueapiResult(value=event.task_status)
-
-            raise BlueskyRemoteControlError("Connection closed before plan completed.")
 
         except (
             BlueskyRemoteControlError,

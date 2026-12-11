@@ -52,7 +52,7 @@ class QueueWorker:
     async def _wait_for_next_task(self) -> BlueapiCall:
         while True:
             await self._queue.wait_until_call_available()
-            result = self._client.get_state()
+            result = await self._client.get_state()
             if result.value == WorkerState.IDLE:
                 break
             LOGGER.info(
@@ -64,7 +64,7 @@ class QueueWorker:
     async def _process_call(self, call: BlueapiCall):
         LOGGER.info(f"Sending call {call} to BlueAPI")
 
-        result = self._client.run_task(
+        result = await self._client.run_task(
             call.task_request,
             call.run_as,
             on_event=partial(self._on_blueapi_event, call=call),
