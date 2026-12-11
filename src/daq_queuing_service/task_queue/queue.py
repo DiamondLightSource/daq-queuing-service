@@ -10,6 +10,7 @@ from blueapi.worker.event import TaskError, TaskResult
 from pydantic import BaseModel
 from tiled.client.container import Container
 
+from daq_queuing_service.app.config import ImpersonationConfig
 from daq_queuing_service.broadcaster import Broadcaster, Event
 from daq_queuing_service.external_interaction.blueapi.blueapi_call import (
     BlueapiCall,
@@ -131,6 +132,7 @@ class TaskQueue:
         self,
         plugin: QueuePlugin,
         broadcaster: Broadcaster[QUEUE_EVENTS],
+        impersonation_config: ImpersonationConfig,
         runtime_estimator_client: RuntimeEstimatorClient | None = None,
         instrument: str | None = None,
     ):
@@ -153,6 +155,7 @@ class TaskQueue:
             on_error=self._restore_latest_good_contents,
         )
         self._runtime_client = runtime_estimator_client
+        self._impersonation_config = impersonation_config
 
     async def sync(self):
         async with self._lock:
@@ -237,6 +240,13 @@ class TaskQueue:
             )
         except Exception as e:
             raise PluginError(e) from e
+
+        if self._impersonation_config.enabled:
+            for call in new_calls:
+                parent_task = self._tasks[call.parent_task_id]
+                call.impersonate_as = (
+                    parent_task.user.fedid if parent_task.user else None
+                )
 
         self._call_queue.extend(new_calls)
 

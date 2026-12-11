@@ -7,6 +7,7 @@ from blueapi.client.rest import (
     BlueskyRemoteControlError,
     InvalidParametersError,
     ServiceUnavailableError,
+    UnauthorisedAccessError,
     UnknownPlanError,
 )
 from blueapi.core import DataEvent
@@ -65,7 +66,9 @@ class QueueWorker:
         LOGGER.info(f"Sending call {call} to BlueAPI")
 
         result = await self._client.run_task(
-            call.task_request, on_event=partial(self._on_blueapi_event, call=call)
+            call.task_request,
+            call.impersonate_as,
+            on_event=partial(self._on_blueapi_event, call=call),
         )
 
         if result.error:
@@ -94,6 +97,7 @@ class QueueWorker:
 
     @staticmethod
     def _on_blueapi_event(event: AnyEvent, call: BlueapiCall):
+        LOGGER.debug(f"Got blueapi event: {event}")
         match event:
             case WorkerEvent() as worker_event:
                 if (
@@ -120,7 +124,8 @@ class QueueWorker:
         | UnknownPlanError
         | ServiceUnavailableError
         | BlueskyRemoteControlError
-        | ServiceUnavailableError,
+        | ServiceUnavailableError
+        | UnauthorisedAccessError,
     ):
         match error:
             case InvalidParametersError():
@@ -131,6 +136,11 @@ class QueueWorker:
                 await self._queue.fail_call(
                     call, [f"Plan not recognised by blueapi: {call.task_request.name}"]
                 )
-            case BlueskyRemoteControlError() | ServiceUnavailableError():
-                # We get this error if the blueapi worker is busy or unavailable
+            case (
+                BlueskyRemoteControlError()
+                | ServiceUnavailableError()
+                | UnauthorisedAccessError()
+            ):
+                # We get these error if the blueapi worker is busy or unavailable
+                # Or if we are trying to run as an unauthorised user
                 await self._queue.return_call_to_queue(call)

@@ -2,17 +2,19 @@ import asyncio
 from dataclasses import dataclass
 from typing import Generic, TypeVar
 
-from blueapi.client import BlueapiClient
+from blueapi.client import BlueapiRestClient
 from blueapi.client.event_bus import OnAnyEvent
 from blueapi.client.rest import (
     BlueskyRemoteControlError,
     InvalidParametersError,
     ServiceUnavailableError,
+    UnauthorisedAccessError,
     UnknownPlanError,
 )
 from blueapi.service.model import TaskRequest
-from blueapi.worker import TaskStatus, WorkerState
+from blueapi.worker import TaskStatus, WorkerEvent, WorkerState
 
+from daq_queuing_service.external_interaction.blueapi.token_source import UDCTokenSource
 from daq_queuing_service.log import LOGGER
 
 T = TypeVar("T")
@@ -32,7 +34,7 @@ class BlueapiResult(Generic[T, E]):
 class BlueapiClientAdapter:
     def __init__(
         self,
-        client: BlueapiClient,
+        client: BlueapiRestClient,
     ):
         self._client = client
 
@@ -47,24 +49,41 @@ class BlueapiClientAdapter:
     async def run_task(
         self,
         task_request: TaskRequest,
+        fedid: str | None = None,
         on_event: OnAnyEvent | None = None,
     ) -> BlueapiResult[
         TaskStatus,
         BlueskyRemoteControlError
         | InvalidParametersError
         | UnknownPlanError
-        | ServiceUnavailableError,
+        | ServiceUnavailableError
+        | UnauthorisedAccessError,
     ]:
+        #  Waiting on https://github.com/DiamondLightSource/blueapi/pull/1553
+        self._client.session_manager = UDCTokenSource(fedid_to_impersonate=fedid)  # type: ignore
+
+        # https://github.com/DiamondLightSource/blueapi/issues/1833 should clean this up
+        blocking_iterator = iter(self._client.run_blocking(task_request))
         try:
-            task_status = await asyncio.to_thread(
-                self._client.run_task, task_request, on_event=on_event
-            )
-            return BlueapiResult(value=task_status)
+            while True:
+                event = await asyncio.to_thread(next, blocking_iterator, None)
+                if event is None:
+                    raise BlueskyRemoteControlError(
+                        "Connection closed before plan completed."
+                    )
+                if on_event:
+                    on_event(event)
+
+                if isinstance(event, WorkerEvent) and event.is_complete():
+                    assert event.task_status
+                    return BlueapiResult(value=event.task_status)
+
         except (
             BlueskyRemoteControlError,
             InvalidParametersError,
             UnknownPlanError,
             ServiceUnavailableError,
+            UnauthorisedAccessError,
         ) as e:
             LOGGER.exception(e)
             return BlueapiResult(error=e)

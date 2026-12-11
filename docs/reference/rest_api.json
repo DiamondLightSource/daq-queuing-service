@@ -663,6 +663,9 @@
           "logging": {
             "$ref": "#/components/schemas/LoggingConfig"
           },
+          "impersonation": {
+            "$ref": "#/components/schemas/ImpersonationConfig"
+          },
           "instrument": {
             "anyOf": [
               {
@@ -681,28 +684,6 @@
           "plugin"
         ],
         "title": "AppConfig"
-      },
-      "BasicAuthentication": {
-        "properties": {
-          "username": {
-            "type": "string",
-            "title": "Username",
-            "description": "Unique identifier for user"
-          },
-          "password": {
-            "type": "string",
-            "title": "Password",
-            "description": "Password to verify user's identity"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "username",
-          "password"
-        ],
-        "title": "BasicAuthentication",
-        "description": "User credentials for basic authentication"
       },
       "BlueapiCallResponse": {
         "properties": {
@@ -806,6 +787,17 @@
               }
             ],
             "title": "Runtime"
+          },
+          "impersonate_as": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Impersonate As"
           }
         },
         "type": "object",
@@ -820,15 +812,13 @@
           "blueapi_id",
           "tiled_ids",
           "scan_ids",
-          "runtime"
+          "runtime",
+          "impersonate_as"
         ],
         "title": "BlueapiCallResponse"
       },
       "BlueapiConfig": {
         "properties": {
-          "stomp": {
-            "$ref": "#/components/schemas/StompConfig"
-          },
           "api": {
             "$ref": "#/components/schemas/RestConfig"
           }
@@ -1029,6 +1019,17 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "ImpersonationConfig": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "ImpersonationConfig"
       },
       "LoggingConfig": {
         "properties": {
@@ -1254,38 +1255,6 @@
           "Cancelled"
         ],
         "title": "Status"
-      },
-      "StompConfig": {
-        "properties": {
-          "enabled": {
-            "type": "boolean",
-            "title": "Enabled",
-            "description": "True if blueapi should connect to stomp for asynchronous event publishing",
-            "default": false
-          },
-          "url": {
-            "type": "string",
-            "minLength": 1,
-            "format": "uri",
-            "title": "Url",
-            "default": "tcp://localhost:61613"
-          },
-          "auth": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/BasicAuthentication"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Auth information for communicating with STOMP broker, if required"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "StompConfig",
-        "description": "Config for connecting to stomp broker"
       },
       "TaskCancelRequest": {
         "properties": {

@@ -4,8 +4,8 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from blueapi.config import OIDCConfig, RestConfig, StompConfig
-from pydantic import BaseModel, Field
+from blueapi.config import OIDCConfig, RestConfig
+from pydantic import BaseModel, Field, model_validator
 
 CONFIG_PATH = "/etc/config/config.yaml"
 TEST_CONFIG_PATH = "tests/test_data/test_config.yaml"
@@ -19,7 +19,6 @@ class PluginConfig(BaseModel):
 
 
 class BlueapiConfig(BaseModel):
-    stomp: StompConfig = Field(default_factory=StompConfig)
     api: RestConfig = Field(default_factory=RestConfig)
 
 
@@ -44,6 +43,10 @@ class LoggingConfig(BaseModel):
     graylog: GraylogConfig = Field(default_factory=GraylogConfig)
 
 
+class ImpersonationConfig(BaseModel):
+    enabled: bool = True
+
+
 class AppConfig(BaseModel):
     blueapi: BlueapiConfig
     plugin: PluginConfig
@@ -51,7 +54,17 @@ class AppConfig(BaseModel):
     authorisation_whitelist: list[str] | None = None
     runtime_estimation: RuntimeEstimationConfig | None = None
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
+    impersonation: ImpersonationConfig = Field(default_factory=ImpersonationConfig)
     instrument: str | None = None
+
+    @model_validator(mode="after")
+    def check_impersonation_is_disabled_if_no_oidc(self):
+        if not self.oidc and self.impersonation.enabled:
+            raise ValueError(
+                "Cannot do impersonation without OIDC config as users will not be "
+                + "authenticated. Please disable impersonation or add OIDC config."
+            )
+        return self
 
 
 def get_default_config_path() -> str:

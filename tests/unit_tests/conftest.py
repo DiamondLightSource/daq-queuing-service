@@ -16,6 +16,7 @@ from daq_queuing_service.app.app import create_app
 from daq_queuing_service.app.authentication import User
 from daq_queuing_service.app.config import (
     AppConfig,
+    ImpersonationConfig,
     LoggingHandlerConfig,
     load_config,
 )
@@ -85,6 +86,7 @@ def tasks() -> list[Task]:
                 sample=make_sample(f"test_8_{i}", str(i), composition="chemical"),
             ),
             id=str(i),
+            user=User(fedid="abc12345"),
         )
         for i in range(5)
     ]
@@ -124,7 +126,12 @@ def mock_runtime_estimator_client():
 
 @pytest.fixture
 async def task_queue_no_runtime(tasks: list[Task], queue_plugin: QueuePlugin):
-    queue = TaskQueue(plugin=queue_plugin, broadcaster=Broadcaster(), instrument="ixx")
+    queue = TaskQueue(
+        plugin=queue_plugin,
+        broadcaster=Broadcaster(),
+        instrument="ixx",
+        impersonation_config=ImpersonationConfig(),
+    )
     await queue.add_tasks(tasks)
     await queue.resume_queue()
     return queue
@@ -166,7 +173,11 @@ async def task_queue_one_to_many(tasks: list[Task]):
     plugin = QueuePlugin()
     plugin.construct_blueapi_calls = construct_blueapi_calls
 
-    queue = TaskQueue(plugin=plugin, broadcaster=Broadcaster())
+    queue = TaskQueue(
+        plugin=plugin,
+        broadcaster=Broadcaster(),
+        impersonation_config=ImpersonationConfig(),
+    )
     await queue.add_tasks(tasks)
     await queue.resume_queue()
     return queue

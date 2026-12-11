@@ -4,6 +4,7 @@ from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import NoReturn
 
+from blueapi.client import BlueapiRestClient
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.param_functions import Depends
@@ -21,9 +22,6 @@ from daq_queuing_service.app.authorisation import (
 from daq_queuing_service.broadcaster import Broadcaster
 from daq_queuing_service.external_interaction.blueapi.blueapi_adapter import (
     BlueapiClientAdapter,
-)
-from daq_queuing_service.external_interaction.blueapi.get_client import (
-    get_blueapi_client,
 )
 from daq_queuing_service.external_interaction.blueapi.token_source import UDCTokenSource
 from daq_queuing_service.external_interaction.runtime_estimator.client import (
@@ -109,8 +107,10 @@ def create_app(config: AppConfig, dev: bool = False) -> FastAPI:
 
     token_source = UDCTokenSource()
 
-    blueapi_client = get_blueapi_client(config.blueapi, token_source)
-    blueapi_client_adapter = BlueapiClientAdapter(blueapi_client)
+    blueapi_client_adapter = BlueapiClientAdapter(
+        # https://github.com/DiamondLightSource/daq-queuing-service/pull/203
+        BlueapiRestClient(config.blueapi.api, token_source)  # type: ignore
+    )
 
     runtime_client = (
         RuntimeEstimatorClient(config.runtime_estimation.url, token_source)
@@ -118,7 +118,9 @@ def create_app(config: AppConfig, dev: bool = False) -> FastAPI:
         else None
     )
 
-    app.state.queue = TaskQueue(plugin, broadcaster, runtime_client, config.instrument)
+    app.state.queue = TaskQueue(
+        plugin, broadcaster, config.impersonation, runtime_client, config.instrument
+    )
 
     app.state.worker = QueueWorker(
         queue=app.state.queue,
