@@ -61,6 +61,8 @@ class BlueapiClientAdapter:
     ]:
         #  Waiting on https://github.com/DiamondLightSource/blueapi/pull/1553
         self._client.session_manager = UDCTokenSource(fedid_to_impersonate=fedid)  # type: ignore
+
+        # https://github.com/DiamondLightSource/blueapi/issues/1833 should clean this up
         blocking_iterator = iter(self._client.run_blocking(task_request))
         try:
             while True:
