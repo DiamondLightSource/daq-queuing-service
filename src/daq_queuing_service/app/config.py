@@ -5,7 +5,7 @@ from typing import Literal
 
 import yaml
 from blueapi.config import OIDCConfig, RestConfig
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 CONFIG_PATH = "/etc/config/config.yaml"
 TEST_CONFIG_PATH = "tests/test_data/test_config.yaml"
@@ -45,8 +45,6 @@ class LoggingConfig(BaseModel):
 
 class ImpersonationConfig(BaseModel):
     enabled: bool = True
-    # Can extend/remove this once we decide about running as experiment owner
-    mode: Literal["run_as_caller"] = "run_as_caller"
 
 
 class AppConfig(BaseModel):
@@ -58,6 +56,15 @@ class AppConfig(BaseModel):
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
     impersonation: ImpersonationConfig = Field(default_factory=ImpersonationConfig)
     instrument: str | None = None
+
+    @model_validator(mode="after")
+    def check_impersonation_is_disabled_if_no_oidc(self):
+        if not self.oidc and self.impersonation.enabled:
+            raise ValueError(
+                "Cannot do impersonation without OIDC config as users will not be "
+                + "authenticated. Please disable impersonation or add OIDC config."
+            )
+        return self
 
 
 def get_default_config_path() -> str:

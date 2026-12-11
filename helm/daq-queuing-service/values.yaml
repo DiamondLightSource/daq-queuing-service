@@ -68,7 +68,6 @@ config:
     url: "daq-runtime-estimator.diamond.ac.uk"
   impersonation:
     enabled: true
-    mode: "run_as_caller"
 
 volumeMounts: []
 volumes: []

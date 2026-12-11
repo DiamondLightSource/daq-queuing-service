@@ -8,6 +8,7 @@ from blueapi.client.rest import (
     BlueskyRemoteControlError,
     InvalidParametersError,
     ServiceUnavailableError,
+    UnauthorisedAccessError,
     UnknownPlanError,
 )
 from blueapi.service.model import TaskRequest
@@ -55,7 +56,8 @@ class BlueapiClientAdapter:
         BlueskyRemoteControlError
         | InvalidParametersError
         | UnknownPlanError
-        | ServiceUnavailableError,
+        | ServiceUnavailableError
+        | UnauthorisedAccessError,
     ]:
         #  Waiting on https://github.com/DiamondLightSource/blueapi/pull/1553
         self._client.session_manager = UDCTokenSource(fedid_to_impersonate=fedid)  # type: ignore
@@ -79,6 +81,7 @@ class BlueapiClientAdapter:
             InvalidParametersError,
             UnknownPlanError,
             ServiceUnavailableError,
+            UnauthorisedAccessError,
         ) as e:
             LOGGER.exception(e)
             return BlueapiResult(error=e)

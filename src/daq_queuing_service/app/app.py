@@ -107,7 +107,10 @@ def create_app(config: AppConfig, dev: bool = False) -> FastAPI:
 
     token_source = UDCTokenSource()
 
-    blueapi_client_adapter = BlueapiClientAdapter(BlueapiRestClient(config.blueapi.api))
+    blueapi_client_adapter = BlueapiClientAdapter(
+        # https://github.com/DiamondLightSource/daq-queuing-service/pull/203
+        BlueapiRestClient(config.blueapi.api, token_source)  # type: ignore
+    )
 
     runtime_client = (
         RuntimeEstimatorClient(config.runtime_estimation.url, token_source)
