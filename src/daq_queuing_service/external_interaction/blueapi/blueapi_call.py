@@ -42,7 +42,7 @@ class BlueapiCall(BaseModel):
     blueapi_id: str | None = None
     tiled_ids: list[str] = Field(default_factory=list)
     scan_ids: list[int] = Field(default_factory=list[int])
-    run_as: str | None = None
+    impersonate_as: str | None = None
 
     def _update_status(self, new_status: CallStatus):
         """Updates the status of the task, checking that the transition is valid
@@ -126,7 +126,7 @@ class BlueapiCallResponse(BaseModel):
     tiled_ids: list[str]
     scan_ids: list[int]
     runtime: float | None
-    run_as: str | None
+    impersonate_as: str | None
 
     @classmethod
     def from_blueapi_call(cls, blueapi_call: BlueapiCall):

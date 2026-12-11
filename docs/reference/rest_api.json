@@ -788,7 +788,7 @@
             ],
             "title": "Runtime"
           },
-          "run_as": {
+          "impersonate_as": {
             "anyOf": [
               {
                 "type": "string"
@@ -797,7 +797,7 @@
                 "type": "null"
               }
             ],
-            "title": "Run As"
+            "title": "Impersonate As"
           }
         },
         "type": "object",
@@ -813,7 +813,7 @@
           "tiled_ids",
           "scan_ids",
           "runtime",
-          "run_as"
+          "impersonate_as"
         ],
         "title": "BlueapiCallResponse"
       },
@@ -1026,12 +1026,6 @@
             "type": "boolean",
             "title": "Enabled",
             "default": true
-          },
-          "mode": {
-            "type": "string",
-            "const": "run_as_caller",
-            "title": "Mode",
-            "default": "run_as_caller"
           }
         },
         "type": "object",

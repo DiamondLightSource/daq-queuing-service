@@ -244,7 +244,9 @@ class TaskQueue:
         if self._impersonation_config.enabled:
             for call in new_calls:
                 parent_task = self._tasks[call.parent_task_id]
-                call.run_as = parent_task.user.fedid if parent_task.user else None
+                call.impersonate_as = (
+                    parent_task.user.fedid if parent_task.user else None
+                )
 
         self._call_queue.extend(new_calls)
 

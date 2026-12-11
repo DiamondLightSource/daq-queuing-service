@@ -319,7 +319,7 @@ async def test_get_queue_only_returns_tasks_in_queue(
                     tiled_ids=[],
                     scan_ids=[],
                     runtime=None,
-                    run_as="abc12345",
+                    impersonate_as="abc12345",
                 )
             ],
             position=0,
@@ -352,7 +352,7 @@ async def test_get_queue_only_returns_tasks_in_queue(
                     tiled_ids=[],
                     scan_ids=[],
                     runtime=None,
-                    run_as="abc12345",
+                    impersonate_as="abc12345",
                 )
             ],
             position=1,
@@ -385,7 +385,7 @@ async def test_get_queue_only_returns_tasks_in_queue(
                     tiled_ids=[],
                     scan_ids=[],
                     runtime=None,
-                    run_as="abc12345",
+                    impersonate_as="abc12345",
                 )
             ],
             position=2,
@@ -433,7 +433,7 @@ async def test_get_history_only_returns_tasks_in_history(
                     tiled_ids=[],
                     scan_ids=[],
                     runtime=59,
-                    run_as="abc12345",
+                    impersonate_as="abc12345",
                 )
             ],
             position=None,
@@ -466,7 +466,7 @@ async def test_get_history_only_returns_tasks_in_history(
                     tiled_ids=[],
                     scan_ids=[],
                     runtime=59,
-                    run_as="abc12345",
+                    impersonate_as="abc12345",
                 )
             ],
             position=None,
@@ -515,7 +515,7 @@ async def test_get_tasks_returns_tasks_in_queue_and_history(
                     tiled_ids=[],
                     scan_ids=[],
                     runtime=59,
-                    run_as="abc12345",
+                    impersonate_as="abc12345",
                 )
             ],
             position=None,
@@ -548,7 +548,7 @@ async def test_get_tasks_returns_tasks_in_queue_and_history(
                     tiled_ids=[],
                     scan_ids=[],
                     runtime=59,
-                    run_as="abc12345",
+                    impersonate_as="abc12345",
                 )
             ],
             position=None,
@@ -581,7 +581,7 @@ async def test_get_tasks_returns_tasks_in_queue_and_history(
                     tiled_ids=[],
                     scan_ids=[],
                     runtime=None,
-                    run_as="abc12345",
+                    impersonate_as="abc12345",
                 )
             ],
             position=0,
@@ -614,7 +614,7 @@ async def test_get_tasks_returns_tasks_in_queue_and_history(
                     tiled_ids=[],
                     scan_ids=[],
                     runtime=None,
-                    run_as="abc12345",
+                    impersonate_as="abc12345",
                 )
             ],
             position=1,
@@ -647,7 +647,7 @@ async def test_get_tasks_returns_tasks_in_queue_and_history(
                     tiled_ids=[],
                     scan_ids=[],
                     runtime=None,
-                    run_as="abc12345",
+                    impersonate_as="abc12345",
                 )
             ],
             position=2,
@@ -1004,7 +1004,7 @@ async def test_get_call_queue_returns_calls_in_call_queue(
             tiled_ids=[],
             scan_ids=[],
             runtime=None,
-            run_as="abc12345",
+            impersonate_as="abc12345",
         ),
         BlueapiCallResponse(
             task_request=TaskRequest(name="test", params={}, instrument_session=""),
@@ -1018,7 +1018,7 @@ async def test_get_call_queue_returns_calls_in_call_queue(
             tiled_ids=[],
             scan_ids=[],
             runtime=None,
-            run_as="abc12345",
+            impersonate_as="abc12345",
         ),
         BlueapiCallResponse(
             task_request=TaskRequest(name="test", params={}, instrument_session=""),
@@ -1032,7 +1032,7 @@ async def test_get_call_queue_returns_calls_in_call_queue(
             tiled_ids=[],
             scan_ids=[],
             runtime=None,
-            run_as="abc12345",
+            impersonate_as="abc12345",
         ),
     ]
 
@@ -1058,7 +1058,7 @@ async def test_get_call_history_returns_calls_in_call_history(
             tiled_ids=[],
             scan_ids=[],
             runtime=59,
-            run_as="abc12345",
+            impersonate_as="abc12345",
         ),
         BlueapiCallResponse(
             task_request=TaskRequest(name="test", params={}, instrument_session=""),
@@ -1072,7 +1072,7 @@ async def test_get_call_history_returns_calls_in_call_history(
             tiled_ids=[],
             scan_ids=[],
             runtime=59,
-            run_as="abc12345",
+            impersonate_as="abc12345",
         ),
     ]
 

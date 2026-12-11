@@ -183,7 +183,7 @@ def test_get_queued_tasks_returns_queued_task(test_client: TestClient):
                     "tiled_ids": [],
                     "scan_ids": [],
                     "runtime": None,
-                    "run_as": "abc12345",
+                    "impersonate_as": "abc12345",
                 }
             ],
             "position": 0,
@@ -224,7 +224,7 @@ def test_get_queued_tasks_returns_queued_task(test_client: TestClient):
                     "tiled_ids": [],
                     "scan_ids": [],
                     "runtime": None,
-                    "run_as": "abc12345",
+                    "impersonate_as": "abc12345",
                 }
             ],
             "position": 1,
@@ -265,7 +265,7 @@ def test_get_queued_tasks_returns_queued_task(test_client: TestClient):
                     "tiled_ids": [],
                     "scan_ids": [],
                     "runtime": None,
-                    "run_as": "abc12345",
+                    "impersonate_as": "abc12345",
                 }
             ],
             "position": 2,
@@ -313,7 +313,7 @@ def test_get_queued_tasks_can_filter_by_task_status(test_client: TestClient):
                     "tiled_ids": [],
                     "scan_ids": [],
                     "runtime": None,
-                    "run_as": "abc12345",
+                    "impersonate_as": "abc12345",
                 }
             ],
             "position": 0,
@@ -375,7 +375,7 @@ async def test_get_all_tasks_can_filter_by_task_status(test_client: TestClient):
                     "tiled_ids": [],
                     "scan_ids": [],
                     "runtime": 59.0,
-                    "run_as": "abc12345",
+                    "impersonate_as": "abc12345",
                 }
             ],
             "position": None,
@@ -437,7 +437,7 @@ async def test_add_tasks_to_queue_adds_to_queue_and_and_returns_task_ids(
                 tiled_ids=[],
                 scan_ids=[],
                 runtime=None,
-                run_as=None,
+                impersonate_as=None,
             )
         ],
         position=3,
@@ -728,7 +728,7 @@ async def test_cancel_tasks_removes_task_from_queue_and_returns_tasks(
                     "tiled_ids": [],
                     "scan_ids": [],
                     "runtime": None,
-                    "run_as": "abc12345",
+                    "impersonate_as": "abc12345",
                 }
             ],
             "position": None,
@@ -769,7 +769,7 @@ async def test_cancel_tasks_removes_task_from_queue_and_returns_tasks(
                     "tiled_ids": [],
                     "scan_ids": [],
                     "runtime": None,
-                    "run_as": "abc12345",
+                    "impersonate_as": "abc12345",
                 }
             ],
             "position": None,
@@ -889,7 +889,7 @@ async def test_cancel_all_tasks_removes_all_queued_tasks_from_queue_and_returns_
                     "tiled_ids": [],
                     "scan_ids": [],
                     "runtime": None,
-                    "run_as": "abc12345",
+                    "impersonate_as": "abc12345",
                 }
             ],
             "position": None,
@@ -937,7 +937,7 @@ async def test_cancel_all_tasks_removes_all_queued_tasks_from_queue_and_returns_
                     "tiled_ids": [],
                     "scan_ids": [],
                     "runtime": None,
-                    "run_as": "abc12345",
+                    "impersonate_as": "abc12345",
                 }
             ],
             "position": None,
@@ -991,7 +991,7 @@ def test_get_task_by_position_returns_expected_task(test_client: TestClient):
                 "tiled_ids": [],
                 "scan_ids": [],
                 "runtime": None,
-                "run_as": "abc12345",
+                "impersonate_as": "abc12345",
             }
         ],
         "position": 1,
@@ -1044,7 +1044,7 @@ def test_get_task_by_id_returns_expected_task(test_client: TestClient):
                 "tiled_ids": [],
                 "scan_ids": [],
                 "runtime": None,
-                "run_as": "abc12345",
+                "impersonate_as": "abc12345",
             }
         ],
         "position": 1,

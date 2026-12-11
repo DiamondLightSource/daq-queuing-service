@@ -67,7 +67,7 @@ class QueueWorker:
 
         result = await self._client.run_task(
             call.task_request,
-            call.run_as,
+            call.impersonate_as,
             on_event=partial(self._on_blueapi_event, call=call),
         )
 
