@@ -264,15 +264,7 @@ def empty_capillary_task(
         "time_per_pdf": time_per_pdf,
         "q_max": q_max,
         "required_auxiliary_scans": [
-            {
-                "instrument_session": instrument_session,
-                "pin": None,
-                "time_per_pdf": time_per_pdf,
-                "q_max": q_max,
-                "required_temperatures": None,
-                "temperatures_to_run": None,
-                "kind": AuxiliaryScanType.AIR,
-            },
+            air_auxiliary_scan(instrument_session, time_per_pdf, q_max)
         ],
     }
     if list_of_temperatures is not None:
@@ -326,6 +318,7 @@ def air_auxiliary_scan(
         "required_temperatures": None,
         "temperatures_to_run": None,
         "kind": AuxiliaryScanType.AIR,
+        "requires": [],
     }
 
 
@@ -349,6 +342,7 @@ def empty_capillary_auxiliary_scan(
         if required_temperatures
         else None,
         "kind": AuxiliaryScanType.EMPTY_CAPILLARY,
+        "requires": [air_auxiliary_scan(instrument_session, time_per_pdf, q_max)],
     }
 
 
