@@ -311,6 +311,7 @@ def air_auxiliary_scan(
         "required_temperatures": None,
         "temperatures_to_run": None,
         "kind": AuxiliaryScanType.AIR,
+        "requires": [],
     }
 
 
@@ -334,6 +335,7 @@ def empty_capillary_auxiliary_scan(
         if required_temperatures
         else None,
         "kind": AuxiliaryScanType.EMPTY_CAPILLARY,
+        "requires": [air_auxiliary_scan(instrument_session, time_per_pdf, q_max)],
     }
 
 

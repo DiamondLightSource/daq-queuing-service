@@ -90,7 +90,9 @@ class BaseAuxiliaryScan(BaseModel):
     pin: StandardsPin | None
     time_per_pdf: float
     q_max: Q_MAX_OPTIONS
-    requires: list[Self] = Field(default_factory=lambda: [], exclude=True)
+
+    # This will break the nexus writer because it's a list
+    requires: list[Self] = Field(default_factory=lambda: [])
 
     @computed_field
     @property
