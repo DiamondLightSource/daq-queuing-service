@@ -170,13 +170,11 @@ class AuxiliaryScan(BaseAuxiliaryScan):
             AuxiliaryScan | None: The combined background, or None if one is not
             possible.
         """
-        if not self.instrument_session == required_background.instrument_session:
-            return
-        if not self.pin == required_background.pin:
-            return
-
-        if self.is_room_temperature is not required_background.is_room_temperature:
-            # Backgrounds cannot be matched if one is room temp and one is not
+        if not (
+            self.instrument_session == required_background.instrument_session
+            and self.pin == required_background.pin
+            and self.is_room_temperature is required_background.is_room_temperature
+        ):
             return
 
         if required_background.required_temperatures and self.required_temperatures:
