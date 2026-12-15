@@ -246,9 +246,7 @@ class I151Plugin(QueuePlugin):
             current_task
             and isinstance(current_task.experiment, Experiment)
             and is_auxiliary_experiment(current_task.experiment)
-            and FrozenAuxiliary.from_experiment(current_task.experiment).is_suitable(
-                required_auxiliary
-            )
+            and FrozenAuxiliary.from_task(current_task).is_suitable(required_auxiliary)
         ):
             return new_tasks, queued_auxiliaries
 

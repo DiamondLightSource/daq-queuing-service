@@ -1,5 +1,5 @@
 from abc import abstractmethod
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from enum import StrEnum
 from pathlib import Path
 from typing import Literal, NoReturn, Self
@@ -7,7 +7,7 @@ from typing import Literal, NoReturn, Self
 from daq_config_server.models.i15_1.standards_puck import StandardsPin
 from pydantic import BaseModel, ConfigDict, Field, computed_field
 
-from daq_queuing_service.task_queue.task import Experiment
+from daq_queuing_service.task_queue.task import Experiment, Task, TaskWithPosition
 
 MAX_TEMPERATURE_GAP = 100
 
@@ -50,6 +50,19 @@ def _get_best_fit_temperature(
         if _temperature_close_enough(temp, required_temperature + MAX_TEMPERATURE_GAP)
     )
     return (highest_temp_that_could_share + required_temperature) // 2
+
+
+def get_efficient_temperatures(list_of_temperatures: Iterable[int]) -> list[int]:
+    sorted_temperatures = sorted(list_of_temperatures)
+    temperatures: list[int] = []
+
+    for temp in sorted_temperatures:
+        if _temperature_covered(temp, temperatures):
+            continue
+
+        temperatures.append(_get_best_fit_temperature(temp, sorted_temperatures))
+
+    return temperatures
 
 
 def combine_auxiliary_requirements(
@@ -135,16 +148,7 @@ class AuxiliaryScan(BaseAuxiliaryScan):
         if not self.required_temperatures:
             return
 
-        sorted_temperatures = sorted(self.required_temperatures)
-        temperatures: list[int] = []
-
-        for temp in sorted_temperatures:
-            if _temperature_covered(temp, temperatures):
-                continue
-
-            temperatures.append(_get_best_fit_temperature(temp, sorted_temperatures))
-
-        return temperatures
+        return get_efficient_temperatures(self.required_temperatures)
 
     @property
     def is_room_temperature(self):
@@ -215,7 +219,10 @@ class FrozenAuxiliary(BaseAuxiliaryScan):
         return not self.list_of_temperatures and not required_temperatures
 
     @classmethod
-    def from_experiment(cls, experiment: Experiment) -> Self:
+    def from_task(cls, task: Task | TaskWithPosition) -> Self:
+        experiment = task.experiment
+        assert isinstance(experiment, Experiment)
+
         assert is_auxiliary_experiment(experiment), (
             f"This experiment is not a background scan: {experiment}"
         )
@@ -231,17 +238,27 @@ class FrozenAuxiliary(BaseAuxiliaryScan):
         list_of_temperatures: list[int] | None = (
             experiment.experiment_definition.data.get("list_of_temperatures")
         )
+        data_collection_plan = next(
+            iter(
+                [
+                    call.task_request
+                    for call in task.blueapi_calls
+                    if call.task_request.name == "data_collection"
+                ]
+            )
+        )
+        auxiliary_scans: dict[AuxiliaryScanType, TiledAuxiliary] = (
+            data_collection_plan.params["metadata"].get("auxiliary_scans", {})
+        )
 
         return cls(
             instrument_session=experiment.instrument_session,
             pin=pin,
             time_per_pdf=experiment.experiment_definition.data["time_per_pdf"],
             q_max=experiment.experiment_definition.data["q_max"],
-            requires=experiment.experiment_definition.data.get(
-                "required_auxiliary_scans", []
-            ),
-            # This doesn't really work as we lose the initial required temps.
-            # Wait for https://github.com/DiamondLightSource/daq-queuing-service/pull/197
+            requires=[
+                FrozenAuxiliary.model_validate(aux) for aux in auxiliary_scans.values()
+            ],
             list_of_temperatures=list_of_temperatures if list_of_temperatures else None,
         )
 

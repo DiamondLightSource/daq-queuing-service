@@ -21,6 +21,7 @@ from daq_queuing_service.plugins.i15_1.auxiliary import (
     AuxiliaryScan,
     AuxiliaryScanType,
     TiledAuxiliary,
+    get_efficient_temperatures,
 )
 from daq_queuing_service.plugins.i15_1.i15_1_plugin import I151Plugin, QueuedAuxiliary
 from daq_queuing_service.plugins.i15_1.plans import ScanType
@@ -254,7 +255,7 @@ def empty_capillary_task(
     instrument_session: str,
     time_per_pdf: float,
     q_max: Q_MAX_OPTIONS,
-    list_of_temperatures: list[float] | None,
+    list_of_temperatures: list[int] | None,
     capillary: STANDARD_CAPILLARY,
     standards_puck: StandardsPuck,
 ) -> dict[str, Any]:
@@ -262,7 +263,9 @@ def empty_capillary_task(
     if list_of_temperatures is not None:
         data.update(
             {
-                "list_of_temperatures": list_of_temperatures,
+                "list_of_temperatures": get_efficient_temperatures(list_of_temperatures)
+                if list_of_temperatures
+                else None,
                 "ramp_rate": 0,
                 "settle_time": 10,
             }
@@ -305,7 +308,8 @@ def air_auxiliary_scan(
         "pin": None,
         "time_per_pdf": time_per_pdf,
         "q_max": q_max,
-        "list_of_temperatures": None,
+        "required_temperatures": None,
+        "temperatures_to_run": None,
         "kind": AuxiliaryScanType.AIR,
     }
 
@@ -314,7 +318,7 @@ def empty_capillary_auxiliary_scan(
     instrument_session: str,
     time_per_pdf: float,
     q_max: Q_MAX_OPTIONS,
-    list_of_temperatures: list[float] | None,
+    required_temperatures: set[int] | None,
     capillary: STANDARD_CAPILLARY,
 ) -> dict[str, Any]:
     return {
@@ -325,7 +329,10 @@ def empty_capillary_auxiliary_scan(
         },
         "time_per_pdf": time_per_pdf,
         "q_max": q_max,
-        "list_of_temperatures": list_of_temperatures,
+        "required_temperatures": required_temperatures,
+        "temperatures_to_run": get_efficient_temperatures(required_temperatures)
+        if required_temperatures
+        else None,
         "kind": AuxiliaryScanType.EMPTY_CAPILLARY,
     }
 
@@ -895,7 +902,7 @@ def test_same_experiment_in_different_instrument_sessions_will_add_backgrounds_i
         "cm12345-1",
         25.0,
         30,
-        [10, 410],
+        [0, 20, 400, 420],
         "fq1.0",
         standards_puck,
     )
@@ -912,7 +919,7 @@ def test_same_experiment_in_different_instrument_sessions_will_add_backgrounds_i
         standards_puck,
         [
             empty_capillary_auxiliary_scan(
-                "cm12345-1", 25.0, 30, [0, 100, 200, 300, 400, 500], "fq1.0"
+                "cm12345-1", 25.0, 30, {0, 20, 400, 420}, "fq1.0"
             ),
             empty_capillary_auxiliary_scan("cm12345-1", 20.0, 40, None, "fq1.0"),
         ],
@@ -930,7 +937,7 @@ def test_same_experiment_in_different_instrument_sessions_will_add_backgrounds_i
         "fq1.0",
         "Silicon",
         standards_puck,
-        [empty_capillary_auxiliary_scan("different", 10.0, 25, [100, 200], "fq1.0")],
+        [empty_capillary_auxiliary_scan("different", 10.0, 25, {100, 120}, "fq1.0")],
     )
 
     assert new_tasks[9].model_dump() == air_task(
@@ -941,7 +948,7 @@ def test_same_experiment_in_different_instrument_sessions_will_add_backgrounds_i
         "also_different",
         10.0,
         35,
-        [210],
+        [200, 220],
         "fq1.0",
         standards_puck,
     )
@@ -953,7 +960,11 @@ def test_same_experiment_in_different_instrument_sessions_will_add_backgrounds_i
         "fq1.0",
         "Silicon",
         standards_puck,
-        [empty_capillary_auxiliary_scan("also_different", 10.0, 35, [210], "fq1.0")],
+        [
+            empty_capillary_auxiliary_scan(
+                "also_different", 10.0, 35, {200, 220}, "fq1.0"
+            )
+        ],
     )
 
 
@@ -1093,11 +1104,17 @@ def test__ensure_background_in_queue_or_tiled_returns_if_current_task_is_suitabl
         time_per_pdf=25,
         q_max=40,
     )
+
+    current_task = make_background_task("fq1.0", 25, q_max=40)[0]
+
+    current_task.blueapi_calls = i15_1_plugin.construct_blueapi_calls(
+        [TaskWithPosition.from_task(current_task)], [], []
+    )
     new_tasks: list[Task] = []
     result = i15_1_plugin._ensure_auxiliary_in_queue_or_tiled(
         background,
         {},
-        TaskWithPosition.from_task(make_background_task("fq1.0", 25, q_max=40)[0]),
+        TaskWithPosition.from_task(current_task),
         new_tasks,
         "task_id",
         "cm12345-1",
@@ -1338,6 +1355,7 @@ async def test_if_moving_a_task_then_auxiliaries_move_with_it_and_are_not_duplic
 async def test_standard_sample_does_not_get_queued_again_when_it_goes_to_in_progress(
     queue_with_i15_1_plugin: TaskQueue, background_not_found_in_tiled: MagicMock
 ):
+    queue_with_i15_1_plugin._queue = queue_with_i15_1_plugin._queue[:5]
     air_tiled_scan = TiledAuxiliary(
         instrument_session="cm12345-1",
         tiled_id="fake_tiled_id",
@@ -1352,16 +1370,17 @@ async def test_standard_sample_does_not_get_queued_again_when_it_goes_to_in_prog
     empty_capillary_tiled_scan = TiledAuxiliary(
         instrument_session="cm12345-1",
         tiled_id="fake_tiled_id",
-        pin=StandardsPin(capillary="bs1.0", contents=None),
+        pin=StandardsPin(capillary="fq1.0", contents=None),
         time_per_pdf=25,
         q_max=40,
         filepath=Path(""),
         instrument_session_directory=Path(""),
         filename="empty_capillary_scan.nxs",
+        list_of_temperatures=[0, 20, 200, 300, 400, 500],
         requires=[air_tiled_scan],
     )
 
-    def background_in_tiled_if_air(
+    def background_in_tiled_if_air_or_empty(
         _,
         required_auxiliary: AuxiliaryScan,
         __,  # type:ignore
@@ -1371,7 +1390,7 @@ async def test_standard_sample_does_not_get_queued_again_when_it_goes_to_in_prog
         if required_auxiliary.kind == AuxiliaryScanType.EMPTY_CAPILLARY:
             return empty_capillary_tiled_scan
 
-    background_not_found_in_tiled.side_effect = background_in_tiled_if_air
+    background_not_found_in_tiled.side_effect = background_in_tiled_if_air_or_empty
 
     assert isinstance(queue_with_i15_1_plugin._plugin, I151Plugin)
     await queue_with_i15_1_plugin.sync()
@@ -1387,7 +1406,7 @@ async def test_standard_sample_does_not_get_queued_again_when_it_goes_to_in_prog
 
     await queue_with_i15_1_plugin.sync()
 
-    assert len(queue_with_i15_1_plugin._queue) == 6
+    assert len(queue_with_i15_1_plugin._queue) == 2
     assert (
         queue_with_i15_1_plugin._call_queue[0].parent_task_id
         in queue_with_i15_1_plugin._queue
@@ -1396,4 +1415,4 @@ async def test_standard_sample_does_not_get_queued_again_when_it_goes_to_in_prog
     # Put standard sample task in progress
     await queue_with_i15_1_plugin.get_next_call_once_available()
 
-    assert len(queue_with_i15_1_plugin._queue) == 6
+    assert len(queue_with_i15_1_plugin._queue) == 2
