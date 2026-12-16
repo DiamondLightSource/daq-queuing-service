@@ -6,6 +6,7 @@ from functools import cached_property
 from types import TracebackType
 from typing import Literal, TypedDict
 
+from blueapi.service.model import TaskRequest
 from blueapi.worker.event import TaskError, TaskResult
 from pydantic import BaseModel
 from tiled.client.container import Container
@@ -39,7 +40,12 @@ from daq_queuing_service.task_queue.queue_utils import (
     TaskNotFoundError,
     TaskNotInQueueError,
 )
-from daq_queuing_service.task_queue.task import Status, Task, TaskWithPosition
+from daq_queuing_service.task_queue.task import (
+    Experiment,
+    Status,
+    Task,
+    TaskWithPosition,
+)
 
 
 class TaskRegistry(dict[str, Task]):
@@ -486,6 +492,10 @@ class TaskQueue:
         # Returns copies so don't have to be worried about caller modifying tasks.
         async with self._lock:
             return self._get_history() + self._get_queue_with_positions()
+
+    async def get_experiments(self) -> list[Experiment | TaskRequest]:
+        async with self._lock:
+            return [self._tasks[task_id].experiment for task_id in self._queue]
 
     async def add_tasks(self, tasks: list[Task], position: int | None = None) -> None:
         """Add tasks to the queue. Can specify a position to add the tasks in at.

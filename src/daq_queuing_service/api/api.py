@@ -107,6 +107,16 @@ def protected_routes(
     async def get_queued_tasks(status: Status | None = None) -> list[TaskWithPosition]:
         return _filter_by_status(await queue.get_queue(), status)
 
+    @router.get(
+        "/experiments",
+        summary="Export all queued experiments",
+        description="Returns every experiment or task request in the queue, including "
+        + "in progress tasks. The result can be re-queued using the "
+        + "add_tasks_to_queue endpoint.",
+    )
+    async def export_experiments() -> list[Experiment | TaskRequest]:
+        return await queue.get_experiments()
+
     @router.post("/queue")
     async def add_tasks_to_queue(
         experiments: list[TaskRequest | Experiment],
