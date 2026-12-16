@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Queue &#8212; daq-queuing-service 0.2.1.dev14+g394774c91 documentation</title>
+    <title>Queue &#8212; daq-queuing-service 0.2.1.dev15+ge36e83dcb documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=18bd87630a240e9c25be" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=18bd87630a240e9c25be" />
 
-    <script src="../_static/documentation_options.js?v=a2a91053"></script>
+    <script src="../_static/documentation_options.js?v=4b1d7b68"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -662,6 +662,11 @@ with the history.</p>
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="daq_queuing_service.task_queue.queue.TaskQueue.get_experiments">
+<span class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">get_experiments</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><span class="pre">Experiment</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">TaskRequest</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../_modules/daq_queuing_service/task_queue/queue.html#TaskQueue.get_experiments"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#daq_queuing_service.task_queue.queue.TaskQueue.get_experiments" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="daq_queuing_service.task_queue.queue.TaskQueue.add_tasks">
 <span class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">add_tasks</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tasks</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><span class="pre">Task</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">position</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference internal" href="../_modules/daq_queuing_service/task_queue/queue.html#TaskQueue.add_tasks"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#daq_queuing_service.task_queue.queue.TaskQueue.add_tasks" title="Link to this definition">#</a></dt>
 <dd><p>Add tasks to the queue. Can specify a position to add the tasks in at.
@@ -847,6 +852,7 @@ deleted permanently and inaccessible.</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#daq_queuing_service.task_queue.queue.TaskQueue.get_queue"><code class="docutils literal notranslate"><span class="pre">TaskQueue.get_queue()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#daq_queuing_service.task_queue.queue.TaskQueue.get_history"><code class="docutils literal notranslate"><span class="pre">TaskQueue.get_history()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#daq_queuing_service.task_queue.queue.TaskQueue.get_tasks"><code class="docutils literal notranslate"><span class="pre">TaskQueue.get_tasks()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#daq_queuing_service.task_queue.queue.TaskQueue.get_experiments"><code class="docutils literal notranslate"><span class="pre">TaskQueue.get_experiments()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#daq_queuing_service.task_queue.queue.TaskQueue.add_tasks"><code class="docutils literal notranslate"><span class="pre">TaskQueue.add_tasks()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#daq_queuing_service.task_queue.queue.TaskQueue.move_task"><code class="docutils literal notranslate"><span class="pre">TaskQueue.move_task()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#daq_queuing_service.task_queue.queue.TaskQueue.cancel_tasks"><code class="docutils literal notranslate"><span class="pre">TaskQueue.cancel_tasks()</span></code></a></li>
