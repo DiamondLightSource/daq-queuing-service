@@ -16,7 +16,8 @@ from daq_queuing_service.external_interaction.blueapi.blueapi_call import (
     BlueapiCallResponse,
 )
 from daq_queuing_service.log import LOGGER
-from daq_queuing_service.plugins.converter import Converter, ValidateError
+from daq_queuing_service.plugins import QueuePlugin
+from daq_queuing_service.plugins.utils import ValidateError
 from daq_queuing_service.task_queue.queue import (
     QUEUE_EVENTS,
     PauseReason,
@@ -79,7 +80,7 @@ def protected_routes(
     queue: TaskQueue,
     broadcaster: Broadcaster[QUEUE_EVENTS],
     config: AppConfig,
-    converter: Converter,
+    plugin: QueuePlugin,
 ) -> APIRouter:
     """Authentication is required to access these endpoints (if turned on in config).
     Additionally, for endpoints that depend on whitelist_check, you must be in the
@@ -106,6 +107,16 @@ def protected_routes(
     async def get_queued_tasks(status: Status | None = None) -> list[TaskWithPosition]:
         return _filter_by_status(await queue.get_queue(), status)
 
+    @router.get(
+        "/experiments",
+        summary="Export all queued experiments",
+        description="Returns every experiment or task request in the queue, including "
+        + "in progress tasks. The result can be re-queued using the "
+        + "add_tasks_to_queue endpoint.",
+    )
+    async def export_experiments() -> list[Experiment | TaskRequest]:
+        return await queue.get_experiments()
+
     @router.post("/queue")
     async def add_tasks_to_queue(
         experiments: list[TaskRequest | Experiment],
@@ -113,7 +124,7 @@ def protected_routes(
         position: int | None = None,
     ) -> list[str]:
         try:
-            converter.validate(experiments)
+            plugin.validate(experiments)
         except Exception as e:
             raise ValidateError(*e.args) from e
 
