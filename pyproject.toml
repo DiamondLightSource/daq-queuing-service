@@ -7,20 +7,18 @@ name = "daq-queuing-service"
 classifiers = [
     "Development Status :: 3 - Alpha",
     "License :: OSI Approved :: Apache Software License",
-    "Programming Language :: Python :: 3.11",
-    "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
 ]
 description = "A service to queue tasks and chain BlueAPI calls"
 dependencies = [
-    "blueapi @ git+https://github.com/DiamondLightSource/blueapi.git@main",
+    "blueapi >= 1.23.0",
     "cachetools>=7.0.5",
     "daq-config-server >= 1.6.2",
     "fastapi>=0.136.0",
     "graypy>=2.1.0",
     "pydantic>=2.13.2",
-    "tiled[client]==0.2.18",                                                # Unpin once https://github.com/DiamondLightSource/blueapi/issues/1772 solved
+    "tiled[client]==0.2.18",      # Unpin once https://github.com/DiamondLightSource/blueapi/issues/1772 solved
 ]
 dynamic = ["version"]
 license.file = "LICENSE"
