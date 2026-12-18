@@ -49,7 +49,7 @@ pytest_plugins = ("pytest_asyncio",)
 def make_new_task(id_str: str):
     return Task(
         id=id_str,
-        experiment=Experiment(
+        payload=Experiment(
             name="test_experiment",
             instrument_session="",
             experiment_definition=ExperimentDefinition(
@@ -286,7 +286,7 @@ async def test_get_queue_only_returns_tasks_in_queue(
     result = await task_queue_with_history.get_queue()
     assert result == [
         TaskWithPosition(
-            experiment=Experiment(
+            payload=Experiment(
                 name="test_experiment",
                 instrument_session="",
                 experiment_definition=ExperimentDefinition(
@@ -318,7 +318,7 @@ async def test_get_queue_only_returns_tasks_in_queue(
             estimated_runtime=100,
         ),
         TaskWithPosition(
-            experiment=Experiment(
+            payload=Experiment(
                 name="test_experiment",
                 instrument_session="",
                 experiment_definition=ExperimentDefinition(
@@ -350,7 +350,7 @@ async def test_get_queue_only_returns_tasks_in_queue(
             estimated_runtime=100,
         ),
         TaskWithPosition(
-            experiment=Experiment(
+            payload=Experiment(
                 name="test_experiment",
                 instrument_session="",
                 experiment_definition=ExperimentDefinition(
@@ -391,7 +391,7 @@ async def test_get_history_only_returns_tasks_in_history(
     result = await task_queue_with_history.get_history()
     assert result == [
         TaskWithPosition(
-            experiment=Experiment(
+            payload=Experiment(
                 name="test_experiment",
                 instrument_session="",
                 experiment_definition=ExperimentDefinition(
@@ -429,7 +429,7 @@ async def test_get_history_only_returns_tasks_in_history(
             estimated_runtime=100,
         ),
         TaskWithPosition(
-            experiment=Experiment(
+            payload=Experiment(
                 name="test_experiment",
                 instrument_session="",
                 experiment_definition=ExperimentDefinition(
@@ -471,7 +471,7 @@ async def test_get_tasks_returns_tasks_in_queue_and_history(
     result = await task_queue_with_history.get_tasks()
     assert result == [
         TaskWithPosition(
-            experiment=Experiment(
+            payload=Experiment(
                 name="test_experiment",
                 instrument_session="",
                 experiment_definition=ExperimentDefinition(
@@ -509,7 +509,7 @@ async def test_get_tasks_returns_tasks_in_queue_and_history(
             estimated_runtime=100,
         ),
         TaskWithPosition(
-            experiment=Experiment(
+            payload=Experiment(
                 name="test_experiment",
                 instrument_session="",
                 experiment_definition=ExperimentDefinition(
@@ -541,7 +541,7 @@ async def test_get_tasks_returns_tasks_in_queue_and_history(
             estimated_runtime=100,
         ),
         TaskWithPosition(
-            experiment=Experiment(
+            payload=Experiment(
                 name="test_experiment",
                 instrument_session="",
                 experiment_definition=ExperimentDefinition(
@@ -573,7 +573,7 @@ async def test_get_tasks_returns_tasks_in_queue_and_history(
             estimated_runtime=100,
         ),
         TaskWithPosition(
-            experiment=Experiment(
+            payload=Experiment(
                 name="test_experiment",
                 instrument_session="",
                 experiment_definition=ExperimentDefinition(
@@ -605,7 +605,7 @@ async def test_get_tasks_returns_tasks_in_queue_and_history(
             estimated_runtime=100,
         ),
         TaskWithPosition(
-            experiment=Experiment(
+            payload=Experiment(
                 name="test_experiment",
                 instrument_session="",
                 experiment_definition=ExperimentDefinition(
@@ -1174,15 +1174,15 @@ async def test__sync_pauses_queue_if_no_more_items(
 
 def test__copy_contents_creates_copies(task_queue: TaskQueue):
     contents = task_queue._copy_contents()
-    assert isinstance(contents["tasks"]["4"].experiment, Experiment)
+    assert isinstance(contents["tasks"]["4"].payload, Experiment)
     a_task = task_queue._tasks["4"]
-    assert isinstance(a_task.experiment, Experiment)
-    assert a_task.experiment.sample and a_task.experiment.sample.name == "test_8_4"
-    a_task.experiment.sample.name = "changed_name"
+    assert isinstance(a_task.payload, Experiment)
+    assert a_task.payload.sample and a_task.payload.sample.name == "test_8_4"
+    a_task.payload.sample.name = "changed_name"
 
     assert (
-        contents["tasks"]["4"].experiment.sample
-        and contents["tasks"]["4"].experiment.sample.name == "test_8_4"
+        contents["tasks"]["4"].payload.sample
+        and contents["tasks"]["4"].payload.sample.name == "test_8_4"
     )
 
 
@@ -1207,13 +1207,11 @@ def test__restore_from_contents_replaces_queue_contents(task_queue: TaskQueue):
     ]
     new_tasks = TaskRegistry()
     new_tasks["9"] = Task(
-        experiment=TaskRequest(
-            name="task_9", params={}, instrument_session="session_9"
-        ),
+        payload=TaskRequest(name="task_9", params={}, instrument_session="session_9"),
         blueapi_calls=new_call_history,
     )
     new_tasks["10"] = Task(
-        experiment=TaskRequest(
+        payload=TaskRequest(
             name="task_10",
             params={},
             instrument_session="session_10",
@@ -1248,7 +1246,7 @@ async def test__last_good_contents_updated_when_modifying_lock_exited(
             [
                 Task(
                     id="should be copied",
-                    experiment=TaskRequest(name="", instrument_session=""),
+                    payload=TaskRequest(name="", instrument_session=""),
                 )
             ],
             position=0,
@@ -1475,7 +1473,7 @@ def test__add_runtime_estimates_to_tasks_gets_runtime_for_all_queued_tasks(
         mock_runtime_estimator_client.estimate_runtime,
     ):
         func.assert_called_with(
-            [task.experiment for task in task_queue_in_progress._get_queue()], "ixx"
+            [task.payload for task in task_queue_in_progress._get_queue()], "ixx"
         )
 
     assert task_queue_in_progress._state.estimated_runtime == 500

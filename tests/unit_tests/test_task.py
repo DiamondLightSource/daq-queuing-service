@@ -43,7 +43,7 @@ def test_task_status_derived_correctly_from_call_statuses(
             )
             for status in blueapi_call_statuses
         ],
-        experiment=TaskRequest(name="", instrument_session=""),
+        payload=TaskRequest(name="", instrument_session=""),
     )
     assert task.status == expected_task_status
 
@@ -83,5 +83,5 @@ def test_runtime_calculated_correctly_from_blueapi_call_runtimes(
         )
         for start, end in calls_start_end
     ]
-    task = Task(blueapi_calls=blueapi_calls, experiment=tr)
+    task = Task(blueapi_calls=blueapi_calls, payload=tr)
     assert task.runtime == expected_task_runtime

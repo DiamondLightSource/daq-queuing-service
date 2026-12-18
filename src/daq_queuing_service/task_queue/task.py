@@ -61,7 +61,7 @@ class TaskKind(StrEnum):
 
 
 class Task(BaseModel):
-    experiment: Experiment | TaskRequest
+    payload: Experiment | TaskRequest
     id: str = Field(default_factory=create_uuid_str)
     blueapi_calls: list[BlueapiCall] = Field(default_factory=lambda: [])
     user: User | None = None
@@ -97,7 +97,7 @@ class Task(BaseModel):
     @computed_field
     @property
     def kind(self) -> TaskKind:
-        match self.experiment:
+        match self.payload:
             case Experiment():
                 return TaskKind.EXPERIMENT
             case TaskRequest():
@@ -118,7 +118,7 @@ class Task(BaseModel):
 
 
 class TaskWithPosition(BaseModel):
-    experiment: Experiment | TaskRequest
+    payload: Experiment | TaskRequest
     id: str
     status: Status
     blueapi_calls: list[BlueapiCallResponse]

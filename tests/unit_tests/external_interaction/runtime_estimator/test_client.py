@@ -13,7 +13,7 @@ def test_estimate_runtime_makes_expected_request(tasks: list[Task]):
     token_source = UDCTokenSource()
     client = RuntimeEstimatorClient("", token_source)
     client._pool.request = MagicMock(return_value=Response(status_code=200, json=500))
-    experiments = [task.experiment for task in tasks]
+    experiments = [task.payload for task in tasks]
     result = client.estimate_runtime(experiments, "ixx")
 
     client._pool.request.assert_called_once_with(
@@ -32,7 +32,7 @@ def test_estimate_runtime_per_task_makes_expected_request(tasks: list[Task]):
     client._pool.request = MagicMock(
         return_value=Response(status_code=200, json=[100, 100, 100, 100, 100])
     )
-    experiments = [task.experiment for task in tasks]
+    experiments = [task.payload for task in tasks]
     result = client.estimate_runtime_per_task(experiments, "ixx")
 
     client._pool.request.assert_called_once_with(

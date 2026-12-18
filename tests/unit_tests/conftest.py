@@ -76,7 +76,7 @@ def make_sample(name: str, id: str, composition: str | None = "chemical"):
 def tasks() -> list[Task]:
     return [
         Task(
-            experiment=Experiment(
+            payload=Experiment(
                 name="test_experiment",
                 instrument_session="",
                 experiment_definition=ExperimentDefinition(
@@ -94,7 +94,7 @@ def tasks() -> list[Task]:
 def bluesky_tasks() -> list[Task]:
     return [
         Task(
-            experiment=TaskRequest(
+            payload=TaskRequest(
                 name="sleep",
                 instrument_session="cm12345-1",
                 params={"time": i},
@@ -150,14 +150,14 @@ async def task_queue_one_to_many(tasks: list[Task]):
         call_list: list[BlueapiCall] = []
         for task in queue:
             for _ in range(2):
-                assert isinstance(task.experiment, Experiment)
+                assert isinstance(task.payload, Experiment)
                 call_list.append(
                     BlueapiCall(
                         parent_task_id=task.id,
                         task_request=TaskRequest(
-                            name=task.experiment.experiment_definition.name,
-                            params=task.experiment.experiment_definition.data,
-                            instrument_session=task.experiment.instrument_session,
+                            name=task.payload.experiment_definition.name,
+                            params=task.payload.experiment_definition.data,
+                            instrument_session=task.payload.instrument_session,
                         ),
                     )
                 )

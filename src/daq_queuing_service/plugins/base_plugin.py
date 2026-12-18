@@ -82,7 +82,7 @@ class QueuePlugin:
         call_list = [
             BlueapiCall(
                 parent_task_id=task.id,
-                task_request=self._construct_blueapi_task_request(task.experiment),
+                task_request=self._construct_blueapi_task_request(task.payload),
             )
             for task in queue
         ]

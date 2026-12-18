@@ -495,7 +495,7 @@ class TaskQueue:
 
     async def get_experiments(self) -> list[Experiment | TaskRequest]:
         async with self._lock:
-            return [self._tasks[task_id].experiment for task_id in self._queue]
+            return [self._tasks[task_id].payload for task_id in self._queue]
 
     async def add_tasks(self, tasks: list[Task], position: int | None = None) -> None:
         """Add tasks to the queue. Can specify a position to add the tasks in at.
@@ -763,7 +763,7 @@ class TaskQueue:
     def _add_runtime_estimates_to_tasks(self):
         if self._runtime_client and self.instrument:
             tasks = self._get_queue()
-            experiments = [task.experiment for task in tasks]
+            experiments = [task.payload for task in tasks]
             try:
                 total_runtime = self._runtime_client.estimate_runtime(
                     experiments, self.instrument

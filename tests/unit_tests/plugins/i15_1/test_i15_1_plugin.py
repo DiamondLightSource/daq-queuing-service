@@ -44,7 +44,7 @@ from ...conftest import make_sample
 def i15_1_tasks():
     tasks = [
         Task(
-            experiment=Experiment(
+            payload=Experiment(
                 name="task_0",
                 instrument_session="cm12345-1",
                 sample=Sample(
@@ -73,7 +73,7 @@ def i15_1_tasks():
             user=None,
         ),
         Task(
-            experiment=Experiment(
+            payload=Experiment(
                 name="task_1",
                 instrument_session="cm12345-1",
                 sample=Sample(
@@ -102,7 +102,7 @@ def i15_1_tasks():
             user=None,
         ),
         Task(
-            experiment=Experiment(
+            payload=Experiment(
                 name="task_2",
                 instrument_session="cm12345-1",
                 sample=Sample(
@@ -131,7 +131,7 @@ def i15_1_tasks():
             user=None,
         ),
         Task(
-            experiment=Experiment(
+            payload=Experiment(
                 name="task_3",
                 instrument_session="cm12345-1",
                 sample=Sample(
@@ -157,7 +157,7 @@ def i15_1_tasks():
             user=None,
         ),
         Task(
-            experiment=Experiment(
+            payload=Experiment(
                 name="task_4",
                 instrument_session="cm12345-1",
                 sample=Sample(
@@ -200,7 +200,7 @@ def make_background_task(
         q_max=q_max,
     )
     return Task(
-        experiment=I151Plugin()._construct_auxiliary_experiment(background, "cm12345-1")
+        payload=I151Plugin()._construct_auxiliary_experiment(background, "cm12345-1")
     )
 
 
@@ -214,7 +214,7 @@ def assert_tasks_equal(task1: Task | TaskWithPosition, task2: Task | TaskWithPos
 
 def create_task_dict(task_id: str, experiment: dict[str, Any]) -> dict[str, Any]:
     return {
-        "experiment": experiment,
+        "payload": experiment,
         "id": task_id,
         "blueapi_calls": [],
         "status": Status.QUEUED,
@@ -491,7 +491,7 @@ def test_experiment_with_correct_experiment_type_are_converted():
         instrument_session="cm12345-1",
     )
     task = TaskWithPosition(
-        experiment=experiment,
+        payload=experiment,
         id="1",
         status=Status.QUEUED,
         blueapi_calls=[],
@@ -671,7 +671,7 @@ def test_mix_of_experiments_with_correct_experiment_type_are_converted():
         instrument_session="cm12345-1",
     )
     good_task = TaskWithPosition(
-        experiment=good_experiment,
+        payload=good_experiment,
         id="1",
         status=Status.QUEUED,
         blueapi_calls=[],
@@ -686,9 +686,9 @@ def test_mix_of_experiments_with_correct_experiment_type_are_converted():
         instrument_session = "cm12345-1"
 
     bad_task = deepcopy(good_task)
-    bad_task.experiment = BadExperiment()  # type: ignore
+    bad_task.payload = BadExperiment()  # type: ignore
     plan_task = deepcopy(good_task)
-    plan_task.experiment = TaskRequest(name="", instrument_session="")
+    plan_task.payload = TaskRequest(name="", instrument_session="")
     plan_task.kind = TaskKind.PLAN
     tasks = [good_task, bad_task, plan_task, good_task]
     call_list = I151Plugin().construct_blueapi_calls(tasks, [], [])
@@ -708,7 +708,7 @@ def test_if_no_background_found_in_tiled_then_background_scan_added_to_tasks(
         instrument_session="cm12345-1",
     )
     task = Task(
-        experiment=experiment,
+        payload=experiment,
         id="1",
     )
     tasks = plugin.pre_process(None, [task], [], [])
@@ -768,7 +768,7 @@ def test_add_required_background_scans_does_not_add_the_same_background_twice(
     assert_tasks_equal(
         new_tasks[0],
         Task(
-            experiment=I151Plugin()._construct_auxiliary_experiment(
+            payload=I151Plugin()._construct_auxiliary_experiment(
                 bg_1, instrument_session="cm12345-1"
             ),
         ),
@@ -776,7 +776,7 @@ def test_add_required_background_scans_does_not_add_the_same_background_twice(
     assert_tasks_equal(
         new_tasks[1],
         Task(
-            experiment=I151Plugin()._construct_auxiliary_experiment(
+            payload=I151Plugin()._construct_auxiliary_experiment(
                 bg_2, instrument_session="cm12345-1"
             ),
         ),
@@ -785,7 +785,7 @@ def test_add_required_background_scans_does_not_add_the_same_background_twice(
     assert_tasks_equal(
         new_tasks[3],
         Task(
-            experiment=I151Plugin()._construct_auxiliary_experiment(
+            payload=I151Plugin()._construct_auxiliary_experiment(
                 bg_3, instrument_session="cm12345-1"
             ),
         ),
@@ -802,30 +802,30 @@ def test_add_required_background_scans_combines_similar_background_requirements(
     new_tasks = i15_1_plugin._add_required_auxiliary_scans(None, i15_1_tasks)
     assert len(new_tasks) == 9
     assert (
-        isinstance(new_tasks[0].experiment, Experiment)
-        and new_tasks[0].experiment.sample is None
+        isinstance(new_tasks[0].payload, Experiment)
+        and new_tasks[0].payload.sample is None
     )
     assert (
-        isinstance(new_tasks[1].experiment, Experiment)
-        and new_tasks[1].experiment.sample
-        and new_tasks[1].experiment.sample.name == "Empty fq1.0"
+        isinstance(new_tasks[1].payload, Experiment)
+        and new_tasks[1].payload.sample
+        and new_tasks[1].payload.sample.name == "Empty fq1.0"
     )
     assert (
-        isinstance(new_tasks[2].experiment, Experiment)
-        and new_tasks[2].experiment.sample
-        and new_tasks[2].experiment.sample.name == "Silicon fq1.0"
+        isinstance(new_tasks[2].payload, Experiment)
+        and new_tasks[2].payload.sample
+        and new_tasks[2].payload.sample.name == "Silicon fq1.0"
     )
     assert (
-        isinstance(new_tasks[6].experiment, Experiment)
-        and new_tasks[6].experiment.sample
-        and new_tasks[6].experiment.sample.name == "Empty fq1.0"
+        isinstance(new_tasks[6].payload, Experiment)
+        and new_tasks[6].payload.sample
+        and new_tasks[6].payload.sample.name == "Empty fq1.0"
     )
     # Should have the maximum time_per_pdf of i15_1_tasks
-    assert new_tasks[0].experiment.experiment_definition.data["time_per_pdf"] == 25
-    assert new_tasks[1].experiment.experiment_definition.data["time_per_pdf"] == 25
-    assert new_tasks[2].experiment.experiment_definition.data["time_per_pdf"] == 25
+    assert new_tasks[0].payload.experiment_definition.data["time_per_pdf"] == 25
+    assert new_tasks[1].payload.experiment_definition.data["time_per_pdf"] == 25
+    assert new_tasks[2].payload.experiment_definition.data["time_per_pdf"] == 25
     # This one isn't a temperature experiment so needs a separate empty capillary
-    assert new_tasks[6].experiment.experiment_definition.data["time_per_pdf"] == 20
+    assert new_tasks[6].payload.experiment_definition.data["time_per_pdf"] == 20
 
 
 def test_same_experiment_in_different_instrument_sessions_will_add_backgrounds_in_each(
@@ -834,8 +834,8 @@ def test_same_experiment_in_different_instrument_sessions_will_add_backgrounds_i
     background_not_found_in_tiled: MagicMock,
     standards_puck: StandardsPuck,
 ):
-    i15_1_tasks[1].experiment.instrument_session = "different"
-    i15_1_tasks[2].experiment.instrument_session = "also_different"
+    i15_1_tasks[1].payload.instrument_session = "different"
+    i15_1_tasks[2].payload.instrument_session = "also_different"
 
     assert len(i15_1_tasks) == 5
 
@@ -910,7 +910,7 @@ def test_add_required_background_scans_if_found_in_tiled_then_no_background_adde
 
 async def test_queue_with_i15_1_plugin_can_sync(queue_with_i15_1_plugin: TaskQueue):
     for i, task in enumerate(queue_with_i15_1_plugin._tasks.values()):
-        task.experiment.instrument_session = str(i)
+        task.payload.instrument_session = str(i)
     first_task = await queue_with_i15_1_plugin.get_task_by_position(0)
     assert first_task
     await queue_with_i15_1_plugin.move_task(first_task.id, 2)
@@ -965,8 +965,8 @@ def test__ensure_background_in_queue_or_tiled_modifies_queued_background_if_poss
     )
     current_task = TaskWithPosition.from_task(make_background_task("fq1.0", 25, 40))
     # Current task is suitable but not a background
-    assert isinstance(current_task.experiment, Experiment)
-    current_task.experiment.experiment_definition.name = "Not a background"
+    assert isinstance(current_task.payload, Experiment)
+    current_task.payload.experiment_definition.name = "Not a background"
     new_tasks = [make_background_task("fq1.0", 10, 30)]
     result = i15_1_plugin._ensure_auxiliary_in_queue_or_tiled(
         background, current_task, new_tasks, "task_id", "cm12345-1"

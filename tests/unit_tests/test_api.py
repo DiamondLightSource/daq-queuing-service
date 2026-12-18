@@ -152,7 +152,7 @@ def test_get_queued_tasks_returns_queued_task(test_client: TestClient):
     assert response.status_code == 200
     assert response.json() == [
         {
-            "experiment": {
+            "payload": {
                 "name": "test_experiment",
                 "instrument_session": "",
                 "sample": {
@@ -192,7 +192,7 @@ def test_get_queued_tasks_returns_queued_task(test_client: TestClient):
             "estimated_runtime": 100,
         },
         {
-            "experiment": {
+            "payload": {
                 "name": "test_experiment",
                 "instrument_session": "",
                 "sample": {
@@ -232,7 +232,7 @@ def test_get_queued_tasks_returns_queued_task(test_client: TestClient):
             "estimated_runtime": 100,
         },
         {
-            "experiment": {
+            "payload": {
                 "name": "test_experiment",
                 "instrument_session": "",
                 "sample": {
@@ -279,7 +279,7 @@ def test_get_queued_tasks_can_filter_by_task_status(test_client: TestClient):
     assert response.status_code == 200
     assert response.json() == [
         {
-            "experiment": {
+            "payload": {
                 "name": "test_experiment",
                 "instrument_session": "",
                 "sample": {
@@ -322,7 +322,7 @@ def test_get_queued_tasks_can_filter_by_task_status(test_client: TestClient):
 
 
 def test_export_experiments_returns_all_queued_experiments(test_client: TestClient):
-    response = test_client.get("/experiments")
+    response = test_client.get("/queue/export")
     assert response.status_code == 200
     assert response.json() == [
         {
@@ -365,10 +365,11 @@ def test_export_experiments_returns_all_queued_experiments(test_client: TestClie
 
 
 def test_result_of_export_experiments_can_be_added_to_queue(test_client: TestClient):
-    export_response = test_client.get("/experiments")
+    export_response = test_client.get("/queue/export")
+    assert len(export_response.json()) == 3
     add_tasks_response = test_client.post("/queue", json=export_response.json())
     assert add_tasks_response.status_code == 200
-    assert len(test_client.get("/experiments").json()) == 6
+    assert len(test_client.get("/queue/export").json()) == 6
 
 
 async def test_get_all_tasks_returns_all_tasks(
@@ -386,7 +387,7 @@ async def test_get_all_tasks_can_filter_by_task_status(test_client: TestClient):
     assert response.status_code == 200
     assert response.json() == [
         {
-            "experiment": {
+            "payload": {
                 "name": "test_experiment",
                 "instrument_session": "",
                 "sample": {
@@ -461,7 +462,7 @@ async def test_add_tasks_to_queue_adds_to_queue_and_and_returns_task_ids(
     [uuid.UUID(task_id) for task_id in task_ids]
 
     assert await task_queue_with_history.get_task_by_position(-1) == TaskWithPosition(
-        experiment=TaskRequest(
+        payload=TaskRequest(
             name="add_tasks",
             params={"time": 10},
             instrument_session="abc",
@@ -741,7 +742,7 @@ async def test_cancel_tasks_removes_task_from_queue_and_returns_tasks(
     assert not any(task_id in task_ids_after for task_id in last_two_task_ids)
     assert response.json() == [
         {
-            "experiment": {
+            "payload": {
                 "name": "test_experiment",
                 "instrument_session": "",
                 "sample": {
@@ -781,7 +782,7 @@ async def test_cancel_tasks_removes_task_from_queue_and_returns_tasks(
             "estimated_runtime": 100,
         },
         {
-            "experiment": {
+            "payload": {
                 "name": "test_experiment",
                 "instrument_session": "",
                 "sample": {
@@ -893,7 +894,7 @@ async def test_cancel_all_tasks_removes_all_queued_tasks_from_queue_and_returns_
     assert not any(task_id in task_ids_after for task_id in should_be_cancelled)
     assert response.json() == [
         {
-            "experiment": {
+            "payload": {
                 "name": "test_experiment",
                 "instrument_session": "",
                 "sample": {
@@ -940,7 +941,7 @@ async def test_cancel_all_tasks_removes_all_queued_tasks_from_queue_and_returns_
             "estimated_runtime": 100,
         },
         {
-            "experiment": {
+            "payload": {
                 "name": "test_experiment",
                 "instrument_session": "",
                 "sample": {
@@ -993,7 +994,7 @@ def test_get_task_by_position_returns_expected_task(test_client: TestClient):
     response = test_client.get("/queue/1")
     assert response.status_code == 200
     assert response.json() == {
-        "experiment": {
+        "payload": {
             "name": "test_experiment",
             "instrument_session": "",
             "sample": {
@@ -1045,7 +1046,7 @@ def test_get_task_by_id_returns_expected_task(test_client: TestClient):
     response = test_client.get("/tasks/3")
     assert response.status_code == 200
     assert response.json() == {
-        "experiment": {
+        "payload": {
             "name": "test_experiment",
             "instrument_session": "",
             "sample": {

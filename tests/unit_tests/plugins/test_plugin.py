@@ -53,7 +53,7 @@ def test_default_plugin_construct_blueapi_calls_creates_one_blueapi_call_per_tas
     task_copies = [TaskWithPosition.from_task(task) for task in bluesky_tasks]
     blueapi_calls = QueuePlugin().construct_blueapi_calls(task_copies, [], [])
     for task, blueapi_call in zip(task_copies, blueapi_calls, strict=True):
-        assert isinstance(task.experiment, TaskRequest)
+        assert isinstance(task.payload, TaskRequest)
         assert blueapi_call == BlueapiCall(
-            task_request=task.experiment, parent_task_id=task.id
+            task_request=task.payload, parent_task_id=task.id
         )

@@ -108,27 +108,27 @@ def protected_routes(
         return _filter_by_status(await queue.get_queue(), status)
 
     @router.get(
-        "/experiments",
-        summary="Export all queued experiments",
+        "/queue/export",
+        summary="Export all queued experiments and plans",
         description="Returns every experiment or task request in the queue, including "
-        + "in progress tasks. The result can be re-queued using the "
+        + "an in progress task. The result can be re-queued using the "
         + "add_tasks_to_queue endpoint.",
     )
-    async def export_experiments() -> list[Experiment | TaskRequest]:
+    async def export_queue() -> list[Experiment | TaskRequest]:
         return await queue.get_experiments()
 
     @router.post("/queue")
     async def add_tasks_to_queue(
-        experiments: list[TaskRequest | Experiment],
+        payloads: list[TaskRequest | Experiment],
         user: CurrentUser,
         position: int | None = None,
     ) -> list[str]:
         try:
-            plugin.validate(experiments)
+            plugin.validate(payloads)
         except Exception as e:
             raise ValidateError(*e.args) from e
 
-        tasks = [Task(experiment=experiment, user=user) for experiment in experiments]
+        tasks = [Task(payload=payload, user=user) for payload in payloads]
         task_ids = [task.id for task in tasks]
         await queue.add_tasks(tasks, position)
         return task_ids

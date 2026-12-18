@@ -54,10 +54,10 @@ QUEUE_PARAMS_CONFIG_PATH = (
 
 def _filter_auxiliary_scans(tasks: list[Task]) -> list[tuple[int, AuxiliaryScan]]:
     return [
-        (i, AuxiliaryScan.from_experiment(task.experiment))
+        (i, AuxiliaryScan.from_experiment(task.payload))
         for i, task in enumerate(tasks)
-        if isinstance(task.experiment, Experiment)
-        and is_auxiliary_experiment(task.experiment)
+        if isinstance(task.payload, Experiment)
+        and is_auxiliary_experiment(task.payload)
     ]
 
 
@@ -106,12 +106,12 @@ class I151Plugin(QueuePlugin):
         call_list: list[BlueapiCall] = []
 
         for task in queue:
-            with add_session_to_logger(task.experiment.instrument_session):
-                match task.experiment:
+            with add_session_to_logger(task.payload.instrument_session):
+                match task.payload:
                     case TaskRequest():
                         call_list.append(
                             BlueapiCall(
-                                task_request=task.experiment, parent_task_id=task.id
+                                task_request=task.payload, parent_task_id=task.id
                             )
                         )
                     case Experiment():
@@ -122,7 +122,7 @@ class I151Plugin(QueuePlugin):
                                 )
                                 for b_api_task in (
                                     self._construct_blueapi_tasks_from_experiment(
-                                        task.experiment, task.id
+                                        task.payload, task.id
                                     )
                                 )
                             ]
@@ -201,8 +201,8 @@ class I151Plugin(QueuePlugin):
         new_tasks: list[Task] = []
 
         for task in tasks:
-            with add_session_to_logger(task.experiment.instrument_session):
-                experiment = task.experiment
+            with add_session_to_logger(task.payload.instrument_session):
+                experiment = task.payload
                 if isinstance(experiment, Experiment) and not is_auxiliary_experiment(
                     experiment
                 ):
@@ -234,9 +234,9 @@ class I151Plugin(QueuePlugin):
     ) -> list[Task]:
         if (
             current_task
-            and isinstance(current_task.experiment, Experiment)
-            and is_auxiliary_experiment(current_task.experiment)
-            and AuxiliaryScan.from_experiment(current_task.experiment).is_suitable(
+            and isinstance(current_task.payload, Experiment)
+            and is_auxiliary_experiment(current_task.payload)
+            and AuxiliaryScan.from_experiment(current_task.payload).is_suitable(
                 required_auxiliary
             )
         ):
@@ -289,9 +289,9 @@ class I151Plugin(QueuePlugin):
             combined_auxiliary_scan or required_auxiliary, instrument_session
         )
         if index is None:
-            new_tasks.append(Task(experiment=aux_experiment))
+            new_tasks.append(Task(payload=aux_experiment))
         else:
-            new_tasks[index] = Task(experiment=aux_experiment)
+            new_tasks[index] = Task(payload=aux_experiment)
         return new_tasks
 
     def _get_required_auxiliary_scans(
