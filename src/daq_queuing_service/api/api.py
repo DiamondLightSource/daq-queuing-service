@@ -182,7 +182,7 @@ def protected_routes(
 
         LOGGER.debug(f"SSE connection subscribed connection_id={connection_id}")
 
-        async def event_generator() -> AsyncGenerator[str, None]:
+        async def event_generator() -> AsyncGenerator[str]:
             try:
                 while True:
                     event = await subscriber.get()
