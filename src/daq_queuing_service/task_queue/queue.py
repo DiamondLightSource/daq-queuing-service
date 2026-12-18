@@ -1,4 +1,5 @@
 import asyncio
+import time
 from collections.abc import Callable, Sequence
 from copy import deepcopy
 from enum import StrEnum
@@ -6,6 +7,7 @@ from functools import cached_property
 from types import TracebackType
 from typing import Literal, TypedDict
 
+from blueapi.service.model import TaskRequest
 from blueapi.worker.event import TaskError, TaskResult
 from pydantic import BaseModel
 from tiled.client.container import Container
@@ -39,7 +41,15 @@ from daq_queuing_service.task_queue.queue_utils import (
     TaskNotFoundError,
     TaskNotInQueueError,
 )
-from daq_queuing_service.task_queue.task import Status, Task, TaskWithPosition
+from daq_queuing_service.task_queue.task import (
+    Experiment,
+    Status,
+    Task,
+    TaskWithPosition,
+)
+
+_FINISHED_TASK_STATUSES = (Status.COMPLETE, Status.ERROR)
+_FINISHED_CALL_STATUSES = (CallStatus.SUCCESS, CallStatus.ERROR)
 
 
 class TaskRegistry(dict[str, Task]):
@@ -155,43 +165,31 @@ class TaskQueue:
         self._runtime_client = runtime_estimator_client
 
     async def sync(self):
-        async with self._lock:
-            self._sync()
+        # Entering and exiting _modifying runs _sync on exit, and restores the
+        # contents of the queue on error.
+        async with self._modifying:
+            pass
 
     def _sync(self):
         """Syncs the task queue with the call queue, applying a conversion from queue of
         tasks to a queue of blueapi calls. This is called every time the queue is
         modified, and also right before a call is popped off the front of the queue.
         """
+        t1 = time.monotonic()
         assert get_session_filter(LOGGER).instrument_session_var.get() is None, (
             "Logger instrument session should not be set at this point"
         )
         LOGGER.debug(f"Syncing. Queue before sync: {self._queue}")
-        for task_id in list(self._queue):
-            task = self._tasks[task_id]
-            if task.status in (Status.COMPLETE, Status.ERROR):
-                # Move task from queue to history if all blueapi calls complete
-                # Or an error occurred during one of them
-                LOGGER.info(
-                    f"Moving task {task_id} into history, its status is {task.status}"
-                )
-                self._queue.remove(task_id)
-                self._history.append(task_id)
-                for call in filter(
-                    lambda call: call.status == CallStatus.WAITING, task.blueapi_calls
-                ):
-                    call.skip()
-            elif task.status in [Status.QUEUED, Status.ON_HOLD]:
-                # If task is not in progress calls will be re-calculated
-                task.blueapi_calls = []
+
+        self._move_finished_tasks_to_history()
 
         try:
             new_tasks = self._plugin.pre_process(
                 self._get_running_task(),
                 [
-                    self._tasks[task_id]
-                    for task_id in self._queue
-                    if self._tasks[task_id].status in [Status.QUEUED, Status.ON_HOLD]
+                    task
+                    for task in self._get_queue()
+                    if task.status in [Status.QUEUED, Status.ON_HOLD]
                 ],
                 self._get_history(),
                 self._get_call_history(),
@@ -212,20 +210,18 @@ class TaskQueue:
         ]
         self._queue.extend(task.id for task in new_tasks)
 
-        # This is needed because pre_process could remove tasks
-        self._remove_tasks_from_registry(list(self._tasks.keys()))
+        self._prune_tasks_from_registry()
 
+        # Persist calls which aren't complete but who's parent task is in progress
+        # Once a task is in progress it is not provided to the plugin for conversion
+        # More work needed to allow for interleaved calls from different tasks
+        queue_ids = set(self._queue)
         self._call_queue = [
-            # Persist calls which aren't complete but who's parent task is in progress
-            # Once a task is in progress it is not provided to the plugin for conversion
-            # More work needed to allow for interleaved calls from different tasks,
-            # and for in progress tasks to inform conversion
             call
             for call in self._call_queue
-            if call.parent_task_id
-            and call.parent_task_id in self._queue
+            if call.parent_task_id in queue_ids
             and self._tasks[call.parent_task_id].status == Status.IN_PROGRESS
-            and call.status not in (CallStatus.SUCCESS, CallStatus.ERROR)
+            and call.status not in _FINISHED_CALL_STATUSES
         ]
 
         try:
@@ -243,10 +239,9 @@ class TaskQueue:
 
         self._call_queue.extend(new_calls)
 
+        # Add children to parent tasks
         for call in new_calls:
-            # Add children to parent tasks
-            if call.parent_task_id:
-                self._tasks[call.parent_task_id].blueapi_calls.append(call)
+            self._tasks[call.parent_task_id].blueapi_calls.append(call)
 
         if not self._call_queue:
             self._pause_queue(PauseReason.EMPTY_QUEUE)
@@ -257,6 +252,26 @@ class TaskQueue:
         self._broadcast_changes()
         self._modifying.notify_all()
         LOGGER.debug(f"Queue after sync: {self._queue}")
+        LOGGER.info(f"Sync complete in {time.monotonic() - t1}s")
+
+    def _move_finished_tasks_to_history(self):
+        _queue_copy = list(self._queue)
+        self._queue = []
+        for task_id in _queue_copy:
+            task = self._tasks[task_id]
+            if task.status in _FINISHED_TASK_STATUSES:
+                # Move task from queue to history if all blueapi calls complete
+                # Or an error occurred during one of them
+
+                self._history.append(task_id)
+                for call in task.blueapi_calls:
+                    if call.status == CallStatus.WAITING:
+                        call.skip()
+            else:
+                self._queue.append(task_id)
+                if task.status in [Status.QUEUED, Status.ON_HOLD]:
+                    # If task is not in progress calls will be re-calculated
+                    task.blueapi_calls = []
 
     def _copy_contents(self) -> QueueContents:
         return deepcopy(
@@ -274,7 +289,6 @@ class TaskQueue:
 
     def _restore_from_contents(self, contents: QueueContents):
         LOGGER.info("Restoring to contents")
-        LOGGER.debug(f"Contents: {contents}")
 
         restored = deepcopy(contents)
 
@@ -289,6 +303,7 @@ class TaskQueue:
         self._restore_from_contents(self._last_good_contents)
 
     def _broadcast_changes(self):
+        LOGGER.info("Broadcasting changes")
         queue = self._get_queue_with_positions()
         history = self._get_history()
 
@@ -533,6 +548,10 @@ class TaskQueue:
         async with self._lock:
             return self._get_history() + self._get_queue_with_positions()
 
+    async def get_experiments(self) -> list[Experiment | TaskRequest]:
+        async with self._lock:
+            return [self._tasks[task_id].experiment for task_id in self._queue]
+
     async def add_tasks(self, tasks: list[Task], position: int | None = None) -> None:
         """Add tasks to the queue. Can specify a position to add the tasks in at.
         This position will apply to the first task in the list, with each subsequent
@@ -601,9 +620,9 @@ class TaskQueue:
     async def cancel_all_tasks(self) -> list[TaskWithPosition]:
         async with self._modifying:
             task_ids = [
-                id
-                for id in self._queue
-                if self._get_task_by_id(id).status == Status.QUEUED
+                task_id
+                for task_id in self._queue
+                if self._tasks[task_id].status == Status.QUEUED
             ]
             cancelled_tasks = self._cancel_tasks(task_ids)
         LOGGER.info("Successfully cleared all queued tasks")
@@ -618,14 +637,25 @@ class TaskQueue:
         LOGGER.info("Successfully cleared history")
 
     def _pause_queue(self, reason: PauseReason):
-        reason = (
-            reason
-            if reason == PauseReason.ERROR or not self._state.paused
-            else self._state.last_pause_reason
-        )
-        self._state.paused = True
-        self._state.last_pause_reason = reason
-        notify(f"Queue paused: {reason}", "INFO")
+        if self._state.paused:
+            if reason == PauseReason.USER_REQUESTED:
+                return
+
+            reason_update = (
+                reason if reason == PauseReason.ERROR else self._state.last_pause_reason
+            )
+            message = (
+                f"Pause requested: {reason}. Queue was already paused: "
+                + f"{self._state.last_pause_reason}"
+            )
+
+        else:
+            reason_update = reason
+            message = f"Queue paused: {reason}"
+            self._state.paused = True
+
+        self._state.last_pause_reason = reason_update
+        notify(message, "INFO")
 
     async def pause_queue(self, reason: PauseReason) -> QueueState:
         """Pause the queue if running.
@@ -758,23 +788,15 @@ class TaskQueue:
 
         return removed_ids
 
-    def _remove_tasks_from_registry(self, task_ids: list[str]) -> None:
-        # Only removes tasks not present in the queue or history
-        # So should remove tasks from queue/history before removing from registry
-        def should_be_removed(task_id: str) -> bool:
-            return (
-                task_id in self._tasks
-                and self._tasks[task_id].status != Status.IN_PROGRESS
-                and task_id not in self._queue
-                and task_id not in self._history
-            )
-
-        removed_ids = [task_id for task_id in task_ids if should_be_removed(task_id)]
+    def _prune_tasks_from_registry(self):
+        """Removes tasks not present in the queue or history. Tasks should be removed
+        from queue/history before removing from registry"""
+        to_keep = {*self._queue, *self._history}
         self._tasks = TaskRegistry(
             {
                 task_id: task
                 for task_id, task in self._tasks.items()
-                if task.id not in removed_ids
+                if task_id in to_keep
             }
         )
 

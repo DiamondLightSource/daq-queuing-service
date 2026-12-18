@@ -1,6 +1,6 @@
 import asyncio
 from dataclasses import dataclass
-from typing import Generic, TypeVar
+from typing import TypeVar
 
 from blueapi.client import BlueapiClient
 from blueapi.client.event_bus import OnAnyEvent
@@ -20,7 +20,7 @@ E = TypeVar("E", bound=Exception)
 
 
 @dataclass(frozen=True)
-class BlueapiResult(Generic[T, E]):
+class BlueapiResult[T, E: Exception]:
     value: T | None = None
     error: E | None = None
 
