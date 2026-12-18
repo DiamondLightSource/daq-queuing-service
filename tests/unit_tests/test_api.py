@@ -26,15 +26,14 @@ from daq_queuing_service.api.api import (
     public_routes,
 )
 from daq_queuing_service.api.errors import register_exception_handlers
-from daq_queuing_service.app._config import load_config
 from daq_queuing_service.app.authentication import User
+from daq_queuing_service.app.config import load_config
 from daq_queuing_service.broadcaster import Broadcaster, Event
 from daq_queuing_service.external_interaction.blueapi.blueapi_call import (
-    BlueapiCall,
     BlueapiCallResponse,
     CallStatus,
 )
-from daq_queuing_service.plugins.converter import Converter
+from daq_queuing_service.plugins.base_plugin import QueuePlugin
 from daq_queuing_service.task_queue.queue import QUEUE_EVENTS, PauseReason, TaskQueue
 from daq_queuing_service.task_queue.queue_utils import QueueError
 from daq_queuing_service.task_queue.task import (
@@ -67,7 +66,7 @@ def broadcaster() -> Broadcaster[QUEUE_EVENTS]:
 def app(
     task_queue_with_history: TaskQueue,
     broadcaster: Broadcaster[QUEUE_EVENTS],
-    converter: Converter,
+    queue_plugin: QueuePlugin,
 ) -> FastAPI:
     app = FastAPI()
     register_exception_handlers(app)
@@ -77,7 +76,7 @@ def app(
             task_queue_with_history,
             broadcaster,
             load_config(Path(TEST_CONFIG_PATH)),
-            converter,
+            queue_plugin,
         )
     )
     return app
@@ -120,6 +119,7 @@ def test_get_queue_state_returns_queue_state(test_client: TestClient):
     assert response.json() == {
         "paused": False,
         "last_pause_reason": "Paused as last task errored",
+        "estimated_runtime": 300,
     }
 
 
@@ -131,6 +131,7 @@ def test_resume_changes_queue_state_and_returns_new_state(
     assert response.json() == {
         "paused": False,
         "last_pause_reason": PauseReason.ERROR,
+        "estimated_runtime": 300,
     }
 
 
@@ -142,6 +143,7 @@ def test_pause_changes_queue_state_and_returns_new_state(
     assert response.json() == {
         "paused": True,
         "last_pause_reason": PauseReason.USER_REQUESTED,
+        "estimated_runtime": 300,
     }
 
 
@@ -156,7 +158,7 @@ def test_get_queued_tasks_returns_queued_task(test_client: TestClient):
                 "sample": {
                     "name": "test_8_2",
                     "id": "2",
-                    "data": {"capillary": "fq1.0"},
+                    "data": {"capillary": "fq1.0", "composition": "chemical"},
                     "container": {"id": "", "positionInParent": {"position": 2}},
                     "positionInContainer": {"position": 2},
                 },
@@ -173,18 +175,21 @@ def test_get_queued_tasks_returns_queued_task(test_client: TestClient):
                     },
                     "parent_task_id": "2",
                     "status": "In progress",
-                    "time_started": "2026-04-17T15:02:00.000000",
+                    "time_started": "2026-04-17T15:02:00",
                     "time_completed": None,
                     "result": None,
                     "errors": [],
                     "blueapi_id": None,
                     "tiled_ids": [],
                     "scan_ids": [],
+                    "runtime": None,
                 }
             ],
             "position": 0,
             "kind": "Experiment",
             "user": None,
+            "runtime": None,
+            "estimated_runtime": 100,
         },
         {
             "experiment": {
@@ -193,7 +198,7 @@ def test_get_queued_tasks_returns_queued_task(test_client: TestClient):
                 "sample": {
                     "name": "test_8_3",
                     "id": "3",
-                    "data": {"capillary": "fq1.0"},
+                    "data": {"capillary": "fq1.0", "composition": "chemical"},
                     "container": {"id": "", "positionInParent": {"position": 2}},
                     "positionInContainer": {"position": 2},
                 },
@@ -217,11 +222,14 @@ def test_get_queued_tasks_returns_queued_task(test_client: TestClient):
                     "blueapi_id": None,
                     "tiled_ids": [],
                     "scan_ids": [],
+                    "runtime": None,
                 }
             ],
             "position": 1,
             "kind": "Experiment",
             "user": None,
+            "runtime": None,
+            "estimated_runtime": 100,
         },
         {
             "experiment": {
@@ -230,7 +238,7 @@ def test_get_queued_tasks_returns_queued_task(test_client: TestClient):
                 "sample": {
                     "name": "test_8_4",
                     "id": "4",
-                    "data": {"capillary": "fq1.0"},
+                    "data": {"capillary": "fq1.0", "composition": "chemical"},
                     "container": {"id": "", "positionInParent": {"position": 2}},
                     "positionInContainer": {"position": 2},
                 },
@@ -254,11 +262,14 @@ def test_get_queued_tasks_returns_queued_task(test_client: TestClient):
                     "blueapi_id": None,
                     "tiled_ids": [],
                     "scan_ids": [],
+                    "runtime": None,
                 }
             ],
             "position": 2,
             "kind": "Experiment",
             "user": None,
+            "runtime": None,
+            "estimated_runtime": 100,
         },
     ]
 
@@ -274,7 +285,7 @@ def test_get_queued_tasks_can_filter_by_task_status(test_client: TestClient):
                 "sample": {
                     "name": "test_8_2",
                     "id": "2",
-                    "data": {"capillary": "fq1.0"},
+                    "data": {"capillary": "fq1.0", "composition": "chemical"},
                     "container": {"id": "", "positionInParent": {"position": 2}},
                     "positionInContainer": {"position": 2},
                 },
@@ -291,20 +302,73 @@ def test_get_queued_tasks_can_filter_by_task_status(test_client: TestClient):
                     },
                     "parent_task_id": "2",
                     "status": "In progress",
-                    "time_started": "2026-04-17T15:02:00.000000",
+                    "time_started": "2026-04-17T15:02:00",
                     "time_completed": None,
                     "result": None,
                     "errors": [],
                     "blueapi_id": None,
                     "tiled_ids": [],
                     "scan_ids": [],
+                    "runtime": None,
                 }
             ],
             "position": 0,
             "kind": "Experiment",
             "user": None,
+            "runtime": None,
+            "estimated_runtime": 100,
         }
     ]
+
+
+def test_export_experiments_returns_all_queued_experiments(test_client: TestClient):
+    response = test_client.get("/experiments")
+    assert response.status_code == 200
+    assert response.json() == [
+        {
+            "name": "test_experiment",
+            "instrument_session": "",
+            "sample": {
+                "name": "test_8_2",
+                "id": "2",
+                "data": {"capillary": "fq1.0", "composition": "chemical"},
+                "container": {"id": "", "positionInParent": {"position": 2}},
+                "positionInContainer": {"position": 2},
+            },
+            "experiment_definition": {"name": "test", "id": "2", "data": {}},
+        },
+        {
+            "name": "test_experiment",
+            "instrument_session": "",
+            "sample": {
+                "name": "test_8_3",
+                "id": "3",
+                "data": {"capillary": "fq1.0", "composition": "chemical"},
+                "container": {"id": "", "positionInParent": {"position": 2}},
+                "positionInContainer": {"position": 2},
+            },
+            "experiment_definition": {"name": "test", "id": "3", "data": {}},
+        },
+        {
+            "name": "test_experiment",
+            "instrument_session": "",
+            "sample": {
+                "name": "test_8_4",
+                "id": "4",
+                "data": {"capillary": "fq1.0", "composition": "chemical"},
+                "container": {"id": "", "positionInParent": {"position": 2}},
+                "positionInContainer": {"position": 2},
+            },
+            "experiment_definition": {"name": "test", "id": "4", "data": {}},
+        },
+    ]
+
+
+def test_result_of_export_experiments_can_be_added_to_queue(test_client: TestClient):
+    export_response = test_client.get("/experiments")
+    add_tasks_response = test_client.post("/queue", json=export_response.json())
+    assert add_tasks_response.status_code == 200
+    assert len(test_client.get("/experiments").json()) == 6
 
 
 async def test_get_all_tasks_returns_all_tasks(
@@ -328,7 +392,7 @@ async def test_get_all_tasks_can_filter_by_task_status(test_client: TestClient):
                 "sample": {
                     "name": "test_8_1",
                     "id": "1",
-                    "data": {"capillary": "fq1.0"},
+                    "data": {"capillary": "fq1.0", "composition": "chemical"},
                     "container": {"id": "", "positionInParent": {"position": 2}},
                     "positionInContainer": {"position": 2},
                 },
@@ -345,8 +409,8 @@ async def test_get_all_tasks_can_filter_by_task_status(test_client: TestClient):
                     },
                     "parent_task_id": "1",
                     "status": "Success",
-                    "time_started": "2026-04-17T15:01:00.000000",
-                    "time_completed": "2026-04-17T15:01:59.000000",
+                    "time_started": "2026-04-17T15:01:00",
+                    "time_completed": "2026-04-17T15:01:59",
                     "result": {
                         "outcome": "success",
                         "result": None,
@@ -356,11 +420,14 @@ async def test_get_all_tasks_can_filter_by_task_status(test_client: TestClient):
                     "blueapi_id": None,
                     "tiled_ids": [],
                     "scan_ids": [],
+                    "runtime": 59.0,
                 }
             ],
             "position": None,
             "kind": "Experiment",
             "user": None,
+            "runtime": 59.0,
+            "estimated_runtime": 100,
         }
     ]
 
@@ -414,12 +481,15 @@ async def test_add_tasks_to_queue_adds_to_queue_and_and_returns_task_ids(
                 blueapi_id=None,
                 tiled_ids=[],
                 scan_ids=[],
+                runtime=None,
             )
         ],
         position=3,
         status=Status.QUEUED,
         kind=TaskKind.PLAN,
         user=None,
+        runtime=None,
+        estimated_runtime=100,
     )
 
 
@@ -446,14 +516,16 @@ async def test_add_tasks_to_queue_adds_user_to_task_object(
 
 
 async def test_add_tasks_to_queue_validates_new_tasks_and_gives_expected_error_if_fails(
-    test_client: TestClient, task_queue_with_history: TaskQueue, converter: Converter
+    test_client: TestClient,
+    task_queue_with_history: TaskQueue,
+    queue_plugin: QueuePlugin,
 ):
     class SomeError(Exception): ...
 
     def fail_validation(experiments: list[TaskRequest | Experiment]):
         raise SomeError("Validation failed because xyz")
 
-    converter.validate = fail_validation
+    queue_plugin.validate = fail_validation
 
     response = test_client.post(
         "/queue",
@@ -468,7 +540,9 @@ async def test_add_tasks_to_queue_validates_new_tasks_and_gives_expected_error_i
 
 
 async def test_if_sync_fails_after_tasks_added_then_contents_restored_and_error(
-    test_client: TestClient, task_queue_with_history: TaskQueue, converter: Converter
+    test_client: TestClient,
+    task_queue_with_history: TaskQueue,
+    queue_plugin: QueuePlugin,
 ):
     assert task_queue_with_history._queue == ["2", "3", "4"]
 
@@ -478,11 +552,11 @@ async def test_if_sync_fails_after_tasks_added_then_contents_restored_and_error(
         current_task: TaskWithPosition | None,
         queue: list[Task],
         history: list[TaskWithPosition],
-        call_history: list[BlueapiCall],
+        call_history: list[BlueapiCallResponse],
     ):
         raise SomeError("Conversion failed because xyz")
 
-    converter.pre_process = fail_conversion
+    queue_plugin.pre_process = fail_conversion
 
     response = test_client.post(
         "/queue",
@@ -491,7 +565,7 @@ async def test_if_sync_fails_after_tasks_added_then_contents_restored_and_error(
 
     assert response.status_code == 422
     assert response.json() == {
-        "error": "converter_error",
+        "error": "plugin_error",
         "message": "SomeError: Conversion failed because xyz",
     }
     assert task_queue_with_history._queue == ["2", "3", "4"]
@@ -673,7 +747,7 @@ async def test_cancel_tasks_removes_task_from_queue_and_returns_tasks(
                 "sample": {
                     "name": "test_8_3",
                     "id": "3",
-                    "data": {"capillary": "fq1.0"},
+                    "data": {"capillary": "fq1.0", "composition": "chemical"},
                     "container": {"id": "", "positionInParent": {"position": 2}},
                     "positionInContainer": {"position": 2},
                 },
@@ -697,11 +771,14 @@ async def test_cancel_tasks_removes_task_from_queue_and_returns_tasks(
                     "blueapi_id": None,
                     "tiled_ids": [],
                     "scan_ids": [],
+                    "runtime": None,
                 }
             ],
             "position": None,
             "kind": "Experiment",
             "user": None,
+            "runtime": None,
+            "estimated_runtime": 100,
         },
         {
             "experiment": {
@@ -710,7 +787,7 @@ async def test_cancel_tasks_removes_task_from_queue_and_returns_tasks(
                 "sample": {
                     "name": "test_8_4",
                     "id": "4",
-                    "data": {"capillary": "fq1.0"},
+                    "data": {"capillary": "fq1.0", "composition": "chemical"},
                     "container": {"id": "", "positionInParent": {"position": 2}},
                     "positionInContainer": {"position": 2},
                 },
@@ -734,11 +811,14 @@ async def test_cancel_tasks_removes_task_from_queue_and_returns_tasks(
                     "blueapi_id": None,
                     "tiled_ids": [],
                     "scan_ids": [],
+                    "runtime": None,
                 }
             ],
             "position": None,
             "kind": "Experiment",
             "user": None,
+            "runtime": None,
+            "estimated_runtime": 100,
         },
     ]
 
@@ -819,7 +899,7 @@ async def test_cancel_all_tasks_removes_all_queued_tasks_from_queue_and_returns_
                 "sample": {
                     "name": "test_8_3",
                     "id": "3",
-                    "data": {"capillary": "fq1.0"},
+                    "data": {"capillary": "fq1.0", "composition": "chemical"},
                     "container": {
                         "id": "",
                         "positionInParent": {
@@ -850,11 +930,14 @@ async def test_cancel_all_tasks_removes_all_queued_tasks_from_queue_and_returns_
                     "blueapi_id": None,
                     "tiled_ids": [],
                     "scan_ids": [],
+                    "runtime": None,
                 }
             ],
             "position": None,
             "kind": "Experiment",
             "user": None,
+            "runtime": None,
+            "estimated_runtime": 100,
         },
         {
             "experiment": {
@@ -863,7 +946,7 @@ async def test_cancel_all_tasks_removes_all_queued_tasks_from_queue_and_returns_
                 "sample": {
                     "name": "test_8_4",
                     "id": "4",
-                    "data": {"capillary": "fq1.0"},
+                    "data": {"capillary": "fq1.0", "composition": "chemical"},
                     "container": {
                         "id": "",
                         "positionInParent": {
@@ -894,11 +977,14 @@ async def test_cancel_all_tasks_removes_all_queued_tasks_from_queue_and_returns_
                     "blueapi_id": None,
                     "tiled_ids": [],
                     "scan_ids": [],
+                    "runtime": None,
                 }
             ],
             "position": None,
             "kind": "Experiment",
             "user": None,
+            "runtime": None,
+            "estimated_runtime": 100,
         },
     ]
 
@@ -913,7 +999,7 @@ def test_get_task_by_position_returns_expected_task(test_client: TestClient):
             "sample": {
                 "name": "test_8_3",
                 "id": "3",
-                "data": {"capillary": "fq1.0"},
+                "data": {"capillary": "fq1.0", "composition": "chemical"},
                 "container": {
                     "id": "",
                     "positionInParent": {
@@ -944,11 +1030,14 @@ def test_get_task_by_position_returns_expected_task(test_client: TestClient):
                 "blueapi_id": None,
                 "tiled_ids": [],
                 "scan_ids": [],
+                "runtime": None,
             }
         ],
         "position": 1,
         "kind": "Experiment",
         "user": None,
+        "runtime": None,
+        "estimated_runtime": 100,
     }
 
 
@@ -962,7 +1051,7 @@ def test_get_task_by_id_returns_expected_task(test_client: TestClient):
             "sample": {
                 "name": "test_8_3",
                 "id": "3",
-                "data": {"capillary": "fq1.0"},
+                "data": {"capillary": "fq1.0", "composition": "chemical"},
                 "container": {
                     "id": "",
                     "positionInParent": {
@@ -993,11 +1082,14 @@ def test_get_task_by_id_returns_expected_task(test_client: TestClient):
                 "blueapi_id": None,
                 "tiled_ids": [],
                 "scan_ids": [],
+                "runtime": None,
             }
         ],
         "position": 1,
         "kind": "Experiment",
         "user": None,
+        "runtime": None,
+        "estimated_runtime": 100,
     }
 
 
@@ -1060,9 +1152,9 @@ def test_any_queue_error_caught_by_error_handler(
 def test_get_config_returns_config(test_client: TestClient):
     response = test_client.get("/config")
     assert response.status_code == 200
-    assert response.json()["converter"] == {
-        "path": "daq_queuing_service.plugins.converter",
-        "name": "Converter",
+    assert response.json()["plugin"] == {
+        "path": "daq_queuing_service.plugins",
+        "name": "QueuePlugin",
     }
 
 
@@ -1171,3 +1263,27 @@ def test_get_current_user_returns_user_from_request_state():
     user = User(fedid="abc12345")
     request.state.user = user
     assert get_current_user(request) == user
+
+
+def test_sync_syncs_queue_and_returns_200(
+    test_client: TestClient, task_queue_with_history: TaskQueue
+):
+    task_queue_with_history.sync = MagicMock(wraps=task_queue_with_history.sync)
+    response = test_client.post("/sync")
+    assert response.status_code == 200
+    task_queue_with_history.sync.assert_called_once()
+
+
+def test_if_sync_fails_then_error_returned(
+    test_client: TestClient, task_queue_with_history: TaskQueue
+):
+    task_queue_with_history.sync = MagicMock(wraps=task_queue_with_history.sync)
+    task_queue_with_history._plugin.pre_process = MagicMock(
+        side_effect=ValueError("Plugin pre process failed")
+    )
+    response = test_client.post("/sync")
+    assert response.status_code == 422
+    assert response.json() == {
+        "error": "plugin_error",
+        "message": "ValueError: Plugin pre process failed",
+    }

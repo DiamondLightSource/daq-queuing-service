@@ -1,6 +1,6 @@
-converter:
-  path: "daq_queuing_service.plugins.converter"
-  name: "Converter"
+plugin:
+  path: "daq_queuing_service.plugins"
+  name: "QueuePlugin"
 blueapi:
   api:
     url: "http://localhost:8000"
@@ -10,3 +10,13 @@ blueapi:
     auth:
       username: guest
       password: guest
+runtime_estimation:
+  enabled: true
+  url: http://localhost:8002
+logging:
+  stream:
+    level: "DEBUG"
+  graylog:
+    enabled: false
+    level: "INFO"
+instrument: "ixx"

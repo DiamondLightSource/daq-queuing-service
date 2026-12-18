@@ -109,6 +109,22 @@
         }
       }
     },
+    "/sync": {
+      "post": {
+        "summary": "Sync Queue",
+        "operationId": "sync_queue_sync_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
     "/queue": {
       "get": {
         "summary": "Get Queued Tasks",
@@ -607,8 +623,8 @@
           "blueapi": {
             "$ref": "#/components/schemas/BlueapiConfig"
           },
-          "converter": {
-            "$ref": "#/components/schemas/ConverterConfig"
+          "plugin": {
+            "$ref": "#/components/schemas/PluginConfig"
           },
           "oidc": {
             "anyOf": [
@@ -633,12 +649,36 @@
               }
             ],
             "title": "Authorisation Whitelist"
+          },
+          "runtime_estimation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RuntimeEstimationConfig"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "logging": {
+            "$ref": "#/components/schemas/LoggingConfig"
+          },
+          "instrument": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instrument"
           }
         },
         "type": "object",
         "required": [
           "blueapi",
-          "converter"
+          "plugin"
         ],
         "title": "AppConfig"
       },
@@ -686,7 +726,8 @@
           "time_started": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "format": "date-time"
               },
               {
                 "type": "null"
@@ -697,7 +738,8 @@
           "time_completed": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "format": "date-time"
               },
               {
                 "type": "null"
@@ -749,10 +791,21 @@
           },
           "scan_ids": {
             "items": {
-              "type": "string"
+              "type": "integer"
             },
             "type": "array",
             "title": "Scan Ids"
+          },
+          "runtime": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runtime"
           }
         },
         "type": "object",
@@ -766,7 +819,8 @@
           "errors",
           "blueapi_id",
           "tiled_ids",
-          "scan_ids"
+          "scan_ids",
+          "runtime"
         ],
         "title": "BlueapiCallResponse"
       },
@@ -866,24 +920,6 @@
         ],
         "title": "ContainerPosition"
       },
-      "ConverterConfig": {
-        "properties": {
-          "path": {
-            "type": "string",
-            "title": "Path"
-          },
-          "name": {
-            "type": "string",
-            "title": "Name"
-          }
-        },
-        "type": "object",
-        "required": [
-          "path",
-          "name"
-        ],
-        "title": "ConverterConfig"
-      },
       "Experiment": {
         "properties": {
           "name": {
@@ -941,6 +977,46 @@
         ],
         "title": "ExperimentDefinition"
       },
+      "GraylogConfig": {
+        "properties": {
+          "level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "DEBUG",
+                  "INFO",
+                  "WARNING",
+                  "ERROR",
+                  "CRITICAL"
+                ]
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "title": "Level",
+            "default": 20
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": false
+          },
+          "port": {
+            "type": "integer",
+            "title": "Port",
+            "default": 12231
+          },
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "default": "graylog-log-target.diamond.ac.uk"
+          }
+        },
+        "type": "object",
+        "title": "GraylogConfig"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -953,6 +1029,43 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "LoggingConfig": {
+        "properties": {
+          "stream": {
+            "$ref": "#/components/schemas/LoggingHandlerConfig"
+          },
+          "graylog": {
+            "$ref": "#/components/schemas/GraylogConfig"
+          }
+        },
+        "type": "object",
+        "title": "LoggingConfig"
+      },
+      "LoggingHandlerConfig": {
+        "properties": {
+          "level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "DEBUG",
+                  "INFO",
+                  "WARNING",
+                  "ERROR",
+                  "CRITICAL"
+                ]
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "title": "Level",
+            "default": 20
+          }
+        },
+        "type": "object",
+        "title": "LoggingHandlerConfig"
       },
       "OIDCConfig": {
         "properties": {
@@ -992,9 +1105,28 @@
         "enum": [
           "Pause requested by user",
           "Paused as queue completed",
-          "Paused as last task errored"
+          "Paused as last task errored",
+          "Pause requested by plugin"
         ],
         "title": "PauseReason"
+      },
+      "PluginConfig": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "name"
+        ],
+        "title": "PluginConfig"
       },
       "QueueState": {
         "properties": {
@@ -1004,6 +1136,17 @@
           },
           "last_pause_reason": {
             "$ref": "#/components/schemas/PauseReason"
+          },
+          "estimated_runtime": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Runtime"
           }
         },
         "type": "object",
@@ -1050,6 +1193,24 @@
         "additionalProperties": false,
         "type": "object",
         "title": "RestConfig"
+      },
+      "RuntimeEstimationConfig": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": true
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "RuntimeEstimationConfig"
       },
       "Sample": {
         "properties": {
@@ -1278,6 +1439,28 @@
                 "type": "null"
               }
             ]
+          },
+          "estimated_runtime": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Runtime"
+          },
+          "runtime": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runtime"
           }
         },
         "type": "object",
@@ -1288,7 +1471,9 @@
           "blueapi_calls",
           "position",
           "kind",
-          "user"
+          "user",
+          "estimated_runtime",
+          "runtime"
         ],
         "title": "TaskWithPosition"
       },

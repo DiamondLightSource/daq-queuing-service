@@ -9,14 +9,15 @@ from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import EventSourceResponse
 from pydantic import BaseModel
 
-from daq_queuing_service.app._config import AppConfig
 from daq_queuing_service.app.authentication import User
+from daq_queuing_service.app.config import AppConfig
 from daq_queuing_service.broadcaster import Broadcaster
 from daq_queuing_service.external_interaction.blueapi.blueapi_call import (
     BlueapiCallResponse,
 )
 from daq_queuing_service.log import LOGGER
-from daq_queuing_service.plugins.converter import Converter, ValidateError
+from daq_queuing_service.plugins import QueuePlugin
+from daq_queuing_service.plugins.utils import ValidateError
 from daq_queuing_service.task_queue.queue import (
     QUEUE_EVENTS,
     PauseReason,
@@ -79,7 +80,7 @@ def protected_routes(
     queue: TaskQueue,
     broadcaster: Broadcaster[QUEUE_EVENTS],
     config: AppConfig,
-    converter: Converter,
+    plugin: QueuePlugin,
 ) -> APIRouter:
     """Authentication is required to access these endpoints (if turned on in config).
     Additionally, for endpoints that depend on whitelist_check, you must be in the
@@ -98,9 +99,23 @@ def protected_routes(
         else:
             return await queue.resume_queue()
 
+    @router.post("/sync")
+    async def sync_queue():
+        return await queue.sync()
+
     @router.get("/queue")
     async def get_queued_tasks(status: Status | None = None) -> list[TaskWithPosition]:
         return _filter_by_status(await queue.get_queue(), status)
+
+    @router.get(
+        "/experiments",
+        summary="Export all queued experiments",
+        description="Returns every experiment or task request in the queue, including "
+        + "in progress tasks. The result can be re-queued using the "
+        + "add_tasks_to_queue endpoint.",
+    )
+    async def export_experiments() -> list[Experiment | TaskRequest]:
+        return await queue.get_experiments()
 
     @router.post("/queue")
     async def add_tasks_to_queue(
@@ -109,7 +124,7 @@ def protected_routes(
         position: int | None = None,
     ) -> list[str]:
         try:
-            converter.validate(experiments)
+            plugin.validate(experiments)
         except Exception as e:
             raise ValidateError(*e.args) from e
 
@@ -165,11 +180,9 @@ def protected_routes(
         connection_id = uuid.uuid4().hex[:8]
         subscriber = broadcaster.subscribe()
 
-        LOGGER.debug(
-            f"SSE connection subscribed connection_id={connection_id}",
-        )
+        LOGGER.debug(f"SSE connection subscribed connection_id={connection_id}")
 
-        async def event_generator() -> AsyncGenerator[str, None]:
+        async def event_generator() -> AsyncGenerator[str]:
             try:
                 while True:
                     event = await subscriber.get()
@@ -180,17 +193,13 @@ def protected_routes(
 
             except asyncio.CancelledError:
                 # Client disconnected
-                LOGGER.debug(
-                    f"SSE connection cancelled connection_id={connection_id}",
-                )
+                LOGGER.debug(f"SSE connection cancelled connection_id={connection_id}")
             except Exception:
-                LOGGER.exception(
-                    f"SSE generator failed connection_id={connection_id}",
-                )
+                LOGGER.exception(f"SSE generator failed connection_id={connection_id}")
                 raise
             finally:
                 LOGGER.info(
-                    f"SSE connection unsubscribing connection_id={connection_id}",
+                    f"SSE connection unsubscribing connection_id={connection_id}"
                 )
                 broadcaster.unsubscribe(subscriber)
 
