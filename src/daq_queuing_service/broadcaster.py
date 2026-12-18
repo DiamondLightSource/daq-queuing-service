@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import Iterable, Mapping
-from typing import Any, Generic, TypedDict, TypeVar
+from typing import Any, TypedDict, TypeVar
 
 from pydantic import BaseModel
 
@@ -9,7 +9,7 @@ from daq_queuing_service.log import LOGGER
 T = TypeVar("T", bound=str)
 
 
-class Event(TypedDict, Generic[T]):
+class Event[T: str](TypedDict):
     type: T
     data: Any
 
@@ -30,15 +30,22 @@ def serialise(data: Any) -> Any:
     return data
 
 
-class Broadcaster(Generic[T]):
+class Broadcaster[T: str]:
     def __init__(self, max_queue_size: int = 10):
         self._subscribers: list[asyncio.Queue[Event[T]]] = []
         self._previous: dict[str, Any] = {}
         self._max_queue_size = max_queue_size
 
     def broadcast(self, event: Event[T]):
-        serialised = serialise(event["data"])
+        if not self._subscribers:
+            LOGGER.debug("No subscribers to broadcast to, skipping")
+            return
 
+        LOGGER.debug(
+            f"Serialising and broadcasting to {len(self._subscribers)} subscribers"
+        )
+
+        serialised = serialise(event["data"])
         if serialised == self._previous.get(event["type"]):
             return
 

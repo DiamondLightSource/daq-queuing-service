@@ -1,6 +1,6 @@
-converter:
-  path: "daq_queuing_service.plugins.i15_1.i15_1_converter"
-  name: "I151Converter"
+plugin:
+  path: "daq_queuing_service.plugins.i15_1.i15_1_plugin"
+  name: "I151Plugin"
 blueapi:
   api:
     url: "http://localhost:8000"
@@ -10,3 +10,10 @@ blueapi:
     auth:
       username: guest
       password: guest
+runtime_estimation:
+  enabled: true
+  url: http://localhost:8002
+logging:
+  graylog:
+    enabled: false
+instrument: "i15-1 (test)"
