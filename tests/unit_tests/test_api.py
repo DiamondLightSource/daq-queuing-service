@@ -321,6 +321,56 @@ def test_get_queued_tasks_can_filter_by_task_status(test_client: TestClient):
     ]
 
 
+def test_export_experiments_returns_all_queued_experiments(test_client: TestClient):
+    response = test_client.get("/experiments")
+    assert response.status_code == 200
+    assert response.json() == [
+        {
+            "name": "test_experiment",
+            "instrument_session": "",
+            "sample": {
+                "name": "test_8_2",
+                "id": "2",
+                "data": {"capillary": "fq1.0", "composition": "chemical"},
+                "container": {"id": "", "positionInParent": {"position": 2}},
+                "positionInContainer": {"position": 2},
+            },
+            "experiment_definition": {"name": "test", "id": "2", "data": {}},
+        },
+        {
+            "name": "test_experiment",
+            "instrument_session": "",
+            "sample": {
+                "name": "test_8_3",
+                "id": "3",
+                "data": {"capillary": "fq1.0", "composition": "chemical"},
+                "container": {"id": "", "positionInParent": {"position": 2}},
+                "positionInContainer": {"position": 2},
+            },
+            "experiment_definition": {"name": "test", "id": "3", "data": {}},
+        },
+        {
+            "name": "test_experiment",
+            "instrument_session": "",
+            "sample": {
+                "name": "test_8_4",
+                "id": "4",
+                "data": {"capillary": "fq1.0", "composition": "chemical"},
+                "container": {"id": "", "positionInParent": {"position": 2}},
+                "positionInContainer": {"position": 2},
+            },
+            "experiment_definition": {"name": "test", "id": "4", "data": {}},
+        },
+    ]
+
+
+def test_result_of_export_experiments_can_be_added_to_queue(test_client: TestClient):
+    export_response = test_client.get("/experiments")
+    add_tasks_response = test_client.post("/queue", json=export_response.json())
+    assert add_tasks_response.status_code == 200
+    assert len(test_client.get("/experiments").json()) == 6
+
+
 async def test_get_all_tasks_returns_all_tasks(
     test_client: TestClient, task_queue_with_history: TaskQueue
 ):

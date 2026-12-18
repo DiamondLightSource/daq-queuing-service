@@ -740,6 +740,16 @@ async def test_unpausing_queue_allows_tasks_to_being_claimed(task_queue: TaskQue
             PauseReason.USER_REQUESTED,
             QueueState(paused=True, last_pause_reason=PauseReason.USER_REQUESTED),
         ),
+        (
+            QueueState(paused=True, last_pause_reason=PauseReason.PLUGIN_REQUESTED),
+            PauseReason.ERROR,
+            QueueState(paused=True, last_pause_reason=PauseReason.ERROR),
+        ),
+        (
+            QueueState(paused=True, last_pause_reason=PauseReason.EMPTY_QUEUE),
+            PauseReason.ERROR,
+            QueueState(paused=True, last_pause_reason=PauseReason.ERROR),
+        ),
     ],
 )
 async def test__pause_queue_if_queue_already_paused_then_last_reason_kept_unless_error(
@@ -1501,3 +1511,39 @@ async def test_sync_calls__sync_once():
         await task_queue.sync()
 
     mock_sync.assert_called_once()
+
+
+async def test_get_experiments_returns_experiments(task_queue_in_progress: TaskQueue):
+    result = await task_queue_in_progress.get_experiments()
+    assert result == [
+        Experiment(
+            name="test_experiment",
+            instrument_session="",
+            sample=make_sample("test_8_0", "0"),
+            experiment_definition=ExperimentDefinition(name="test", id="0", data={}),
+        ),
+        Experiment(
+            name="test_experiment",
+            instrument_session="",
+            sample=make_sample("test_8_1", "1"),
+            experiment_definition=ExperimentDefinition(name="test", id="1", data={}),
+        ),
+        Experiment(
+            name="test_experiment",
+            instrument_session="",
+            sample=make_sample("test_8_2", "2"),
+            experiment_definition=ExperimentDefinition(name="test", id="2", data={}),
+        ),
+        Experiment(
+            name="test_experiment",
+            instrument_session="",
+            sample=make_sample("test_8_3", "3"),
+            experiment_definition=ExperimentDefinition(name="test", id="3", data={}),
+        ),
+        Experiment(
+            name="test_experiment",
+            instrument_session="",
+            sample=make_sample("test_8_4", "4"),
+            experiment_definition=ExperimentDefinition(name="test", id="4", data={}),
+        ),
+    ]
