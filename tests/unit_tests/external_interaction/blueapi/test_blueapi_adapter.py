@@ -110,14 +110,14 @@ async def test_run_task_adds_new_token_source_with_fedid_to_rest_client():
     blueapi_client = BlueapiRestClient()
     blueapi_client.run_blocking = MagicMock()
     blueapi_adapter = BlueapiClientAdapter(client=blueapi_client)
-    assert blueapi_client.session_manager is None
+    assert blueapi_client.token_source is None
     await blueapi_adapter.run_task(
         TaskRequest(name="sleep", params={"time": 10}, instrument_session="abc"),
         "abc12345",
     )
     assert (
-        isinstance(blueapi_client.session_manager, UDCTokenSource)
-        and blueapi_client.session_manager._fedid == "abc12345"
+        isinstance(blueapi_client.token_source, UDCTokenSource)
+        and blueapi_client.token_source._fedid == "abc12345"
     )
 
 
