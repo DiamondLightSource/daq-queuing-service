@@ -20,7 +20,7 @@ def test_get_blueapi_clients_constructs_clients_with_expected_args_and_returns_c
     blueapi_client = get_blueapi_client(BlueapiConfig(api=rest_config), token_source)
 
     mock_rest_client.assert_called_once_with(
-        config=rest_config, session_manager=token_source
+        config=rest_config, token_source=token_source
     )
     mock_blueapi_client.assert_called_once_with(mock_rest_client.return_value)
 

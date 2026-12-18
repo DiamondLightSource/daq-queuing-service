@@ -31,11 +31,7 @@ class RuntimeEstimatorClient:
         url = self.url.removesuffix("/") + suffix
 
         response = self._pool.request(
-            method,
-            url,
-            json=data,
-            params=params,
-            auth=JWTAuth(self.token_source),  # type: ignore
+            method, url, json=data, params=params, auth=JWTAuth(self.token_source)
         )
 
         deserialized = TypeAdapter(target_type).validate_python(response.json())

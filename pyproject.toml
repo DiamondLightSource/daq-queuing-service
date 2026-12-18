@@ -7,14 +7,12 @@ name = "daq-queuing-service"
 classifiers = [
     "Development Status :: 3 - Alpha",
     "License :: OSI Approved :: Apache Software License",
-    "Programming Language :: Python :: 3.11",
-    "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
 ]
 description = "A service to queue tasks and chain BlueAPI calls"
 dependencies = [
-    "blueapi>=1.18.1",
+    "blueapi >= 1.23.0",
     "cachetools>=7.0.5",
     "daq-config-server >= 1.6.2",
     "fastapi>=0.136.0",
@@ -25,7 +23,7 @@ dependencies = [
 dynamic = ["version"]
 license.file = "LICENSE"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.13"
 
 [dependency-groups]
 dev = [

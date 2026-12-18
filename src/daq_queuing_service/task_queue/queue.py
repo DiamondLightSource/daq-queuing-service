@@ -7,6 +7,7 @@ from functools import cached_property
 from types import TracebackType
 from typing import Literal, TypedDict
 
+from blueapi.service.model import TaskRequest
 from blueapi.worker.event import TaskError, TaskResult
 from pydantic import BaseModel
 from tiled.client.container import Container
@@ -40,7 +41,12 @@ from daq_queuing_service.task_queue.queue_utils import (
     TaskNotFoundError,
     TaskNotInQueueError,
 )
-from daq_queuing_service.task_queue.task import Status, Task, TaskWithPosition
+from daq_queuing_service.task_queue.task import (
+    Experiment,
+    Status,
+    Task,
+    TaskWithPosition,
+)
 
 _FINISHED_TASK_STATUSES = (Status.COMPLETE, Status.ERROR)
 _FINISHED_CALL_STATUSES = (CallStatus.SUCCESS, CallStatus.ERROR)
@@ -494,6 +500,10 @@ class TaskQueue:
         async with self._lock:
             return self._get_history() + self._get_queue_with_positions()
 
+    async def get_experiments(self) -> list[Experiment | TaskRequest]:
+        async with self._lock:
+            return [self._tasks[task_id].experiment for task_id in self._queue]
+
     async def add_tasks(self, tasks: list[Task], position: int | None = None) -> None:
         """Add tasks to the queue. Can specify a position to add the tasks in at.
         This position will apply to the first task in the list, with each subsequent
@@ -570,14 +580,25 @@ class TaskQueue:
         LOGGER.info("Successfully cleared history")
 
     def _pause_queue(self, reason: PauseReason):
-        reason = (
-            reason
-            if reason == PauseReason.ERROR or not self._state.paused
-            else self._state.last_pause_reason
-        )
-        self._state.paused = True
-        self._state.last_pause_reason = reason
-        notify(f"Queue paused: {reason}", "INFO")
+        if self._state.paused:
+            if reason == PauseReason.USER_REQUESTED:
+                return
+
+            reason_update = (
+                reason if reason == PauseReason.ERROR else self._state.last_pause_reason
+            )
+            message = (
+                f"Pause requested: {reason}. Queue was already paused: "
+                + f"{self._state.last_pause_reason}"
+            )
+
+        else:
+            reason_update = reason
+            message = f"Queue paused: {reason}"
+            self._state.paused = True
+
+        self._state.last_pause_reason = reason_update
+        notify(message, "INFO")
 
     async def pause_queue(self, reason: PauseReason) -> QueueState:
         """Pause the queue if running.
