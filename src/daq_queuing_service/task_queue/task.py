@@ -1,3 +1,4 @@
+from copy import deepcopy
 from enum import StrEnum
 from typing import Any, Self
 from uuid import uuid4
@@ -130,4 +131,10 @@ class TaskWithPosition(BaseModel):
 
     @classmethod
     def from_task(cls, task: Task, position: int | None = None) -> Self:
-        return cls.model_validate({**task.model_dump(), "position": position})
+        return cls.model_validate(
+            {
+                **task.model_dump(),
+                "position": position,
+                "experiment": deepcopy(task.experiment),
+            }
+        )
