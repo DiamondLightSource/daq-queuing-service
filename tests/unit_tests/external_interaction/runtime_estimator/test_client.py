@@ -21,7 +21,7 @@ def test_estimate_runtime_makes_expected_request(tasks: list[Task]):
         "/estimate-runtime/ixx",
         json=[experiment.model_dump(mode="json") for experiment in experiments],
         params=None,
-        auth=ANY,  # type: ignore
+        auth=ANY,
     )
     assert result == 500
 
@@ -40,6 +40,6 @@ def test_estimate_runtime_per_task_makes_expected_request(tasks: list[Task]):
         "/estimate-runtime-per-task/ixx",
         json=[experiment.model_dump(mode="json") for experiment in experiments],
         params=None,
-        auth=ANY,  # type: ignore
+        auth=ANY,
     )
     assert result == [100, 100, 100, 100, 100]
