@@ -15,6 +15,7 @@ from daq_config_server.models.i15_1.standards_puck import (
     StandardsPuck,
 )
 
+from daq_queuing_service.app.config import ImpersonationConfig
 from daq_queuing_service.broadcaster import Broadcaster, serialise
 from daq_queuing_service.plugins.i15_1.auxiliary import (
     Q_MAX_OPTIONS,
@@ -337,7 +338,11 @@ def standard_sample_task(
 async def queue_with_i15_1_plugin(
     i15_1_tasks: list[Task], background_not_found_in_tiled: MagicMock
 ):
-    queue = TaskQueue(plugin=I151Plugin(), broadcaster=Broadcaster())
+    queue = TaskQueue(
+        plugin=I151Plugin(),
+        broadcaster=Broadcaster(),
+        impersonation_config=ImpersonationConfig(),
+    )
 
     await queue.add_tasks(i15_1_tasks)
     await queue.resume_queue()

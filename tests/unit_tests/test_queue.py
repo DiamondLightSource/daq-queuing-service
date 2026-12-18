@@ -10,6 +10,8 @@ from blueapi.service.model import TaskRequest
 from blueapi.worker.event import TaskError, TaskResult
 from pytest import LogCaptureFixture
 
+from daq_queuing_service.app.authentication import User
+from daq_queuing_service.app.config import ImpersonationConfig
 from daq_queuing_service.broadcaster import Broadcaster
 from daq_queuing_service.external_interaction.blueapi.blueapi_call import (
     BlueapiCall,
@@ -70,7 +72,11 @@ async def test_add_tasks_adds_to_end_when_no_position_given(task_queue: TaskQueu
 
 
 async def test_add_tasks_adds_to_call_queue(queue_plugin: QueuePlugin):
-    task_queue = TaskQueue(plugin=queue_plugin, broadcaster=Broadcaster())
+    task_queue = TaskQueue(
+        plugin=queue_plugin,
+        broadcaster=Broadcaster(),
+        impersonation_config=ImpersonationConfig(),
+    )
     await task_queue.add_tasks([make_new_task("new"), make_new_task("new_2")])
     assert task_queue._call_queue == [
         BlueapiCall(
@@ -173,7 +179,11 @@ async def test_move_task_works_as_expected_and_returns_new_position(
     expected_return_value: int,
     queue_plugin: QueuePlugin,
 ):
-    queue = TaskQueue(plugin=queue_plugin, broadcaster=Broadcaster())
+    queue = TaskQueue(
+        plugin=queue_plugin,
+        broadcaster=Broadcaster(),
+        impersonation_config=ImpersonationConfig(),
+    )
     tasks = [make_new_task(str(i)) for i in range(10)]
     await queue.add_tasks(tasks)
     task = str(task_to_move)
@@ -314,11 +324,12 @@ async def test_get_queue_only_returns_tasks_in_queue(
                     tiled_ids=[],
                     scan_ids=[],
                     runtime=None,
+                    impersonate_as="abc12345",
                 )
             ],
             position=0,
             kind=TaskKind.EXPERIMENT,
-            user=None,
+            user=User(fedid="abc12345"),
             runtime=None,
             estimated_runtime=100,
         ),
@@ -346,11 +357,12 @@ async def test_get_queue_only_returns_tasks_in_queue(
                     tiled_ids=[],
                     scan_ids=[],
                     runtime=None,
+                    impersonate_as="abc12345",
                 )
             ],
             position=1,
             kind=TaskKind.EXPERIMENT,
-            user=None,
+            user=User(fedid="abc12345"),
             runtime=None,
             estimated_runtime=100,
         ),
@@ -378,11 +390,12 @@ async def test_get_queue_only_returns_tasks_in_queue(
                     tiled_ids=[],
                     scan_ids=[],
                     runtime=None,
+                    impersonate_as="abc12345",
                 )
             ],
             position=2,
             kind=TaskKind.EXPERIMENT,
-            user=None,
+            user=User(fedid="abc12345"),
             runtime=None,
             estimated_runtime=100,
         ),
@@ -425,11 +438,12 @@ async def test_get_history_only_returns_tasks_in_history(
                     tiled_ids=[],
                     scan_ids=[],
                     runtime=59,
+                    impersonate_as="abc12345",
                 )
             ],
             position=None,
             kind=TaskKind.EXPERIMENT,
-            user=None,
+            user=User(fedid="abc12345"),
             runtime=59,
             estimated_runtime=100,
         ),
@@ -457,11 +471,12 @@ async def test_get_history_only_returns_tasks_in_history(
                     tiled_ids=[],
                     scan_ids=[],
                     runtime=59,
+                    impersonate_as="abc12345",
                 )
             ],
             position=None,
             kind=TaskKind.EXPERIMENT,
-            user=None,
+            user=User(fedid="abc12345"),
             runtime=59,
             estimated_runtime=100,
         ),
@@ -505,11 +520,12 @@ async def test_get_tasks_returns_tasks_in_queue_and_history(
                     tiled_ids=[],
                     scan_ids=[],
                     runtime=59,
+                    impersonate_as="abc12345",
                 )
             ],
             position=None,
             kind=TaskKind.EXPERIMENT,
-            user=None,
+            user=User(fedid="abc12345"),
             runtime=59,
             estimated_runtime=100,
         ),
@@ -537,11 +553,12 @@ async def test_get_tasks_returns_tasks_in_queue_and_history(
                     tiled_ids=[],
                     scan_ids=[],
                     runtime=59,
+                    impersonate_as="abc12345",
                 )
             ],
             position=None,
             kind=TaskKind.EXPERIMENT,
-            user=None,
+            user=User(fedid="abc12345"),
             runtime=59,
             estimated_runtime=100,
         ),
@@ -569,11 +586,12 @@ async def test_get_tasks_returns_tasks_in_queue_and_history(
                     tiled_ids=[],
                     scan_ids=[],
                     runtime=None,
+                    impersonate_as="abc12345",
                 )
             ],
             position=0,
             kind=TaskKind.EXPERIMENT,
-            user=None,
+            user=User(fedid="abc12345"),
             runtime=None,
             estimated_runtime=100,
         ),
@@ -601,11 +619,12 @@ async def test_get_tasks_returns_tasks_in_queue_and_history(
                     tiled_ids=[],
                     scan_ids=[],
                     runtime=None,
+                    impersonate_as="abc12345",
                 )
             ],
             position=1,
             kind=TaskKind.EXPERIMENT,
-            user=None,
+            user=User(fedid="abc12345"),
             runtime=None,
             estimated_runtime=100,
         ),
@@ -633,11 +652,12 @@ async def test_get_tasks_returns_tasks_in_queue_and_history(
                     tiled_ids=[],
                     scan_ids=[],
                     runtime=None,
+                    impersonate_as="abc12345",
                 )
             ],
             position=2,
             kind=TaskKind.EXPERIMENT,
-            user=None,
+            user=User(fedid="abc12345"),
             runtime=None,
             estimated_runtime=100,
         ),
@@ -828,7 +848,9 @@ async def test_wait_until_call_available_waits_if_queue_paused(
 
 
 async def test_wait_until_call_available_waits_if_queue_empty():
-    task_queue = TaskQueue(QueuePlugin(), Broadcaster())
+    task_queue = TaskQueue(
+        QueuePlugin(), Broadcaster(), impersonation_config=ImpersonationConfig()
+    )
     with pytest.raises(asyncio.TimeoutError):
         await asyncio.wait_for(task_queue.wait_until_call_available(), timeout=0.05)
 
@@ -997,6 +1019,7 @@ async def test_get_call_queue_returns_calls_in_call_queue(
             tiled_ids=[],
             scan_ids=[],
             runtime=None,
+            impersonate_as="abc12345",
         ),
         BlueapiCallResponse(
             task_request=TaskRequest(name="test", params={}, instrument_session=""),
@@ -1010,6 +1033,7 @@ async def test_get_call_queue_returns_calls_in_call_queue(
             tiled_ids=[],
             scan_ids=[],
             runtime=None,
+            impersonate_as="abc12345",
         ),
         BlueapiCallResponse(
             task_request=TaskRequest(name="test", params={}, instrument_session=""),
@@ -1023,6 +1047,7 @@ async def test_get_call_queue_returns_calls_in_call_queue(
             tiled_ids=[],
             scan_ids=[],
             runtime=None,
+            impersonate_as="abc12345",
         ),
     ]
 
@@ -1048,6 +1073,7 @@ async def test_get_call_history_returns_calls_in_call_history(
             tiled_ids=[],
             scan_ids=[],
             runtime=59,
+            impersonate_as="abc12345",
         ),
         BlueapiCallResponse(
             task_request=TaskRequest(name="test", params={}, instrument_session=""),
@@ -1061,6 +1087,7 @@ async def test_get_call_history_returns_calls_in_call_history(
             tiled_ids=[],
             scan_ids=[],
             runtime=59,
+            impersonate_as="abc12345",
         ),
     ]
 
@@ -1299,7 +1326,9 @@ async def test_if_error_during_conversion_then__restore_latest_good_contents_cal
 
     task_queue._plugin.construct_blueapi_calls = convert
     task_queue._restore_latest_good_contents = MagicMock()
-    task_queue.__init__(task_queue._plugin, task_queue._broadcaster)
+    task_queue.__init__(
+        task_queue._plugin, task_queue._broadcaster, ImpersonationConfig()
+    )
 
     with pytest.raises(PluginError):
         await task_queue.add_tasks(MagicMock())
@@ -1326,7 +1355,9 @@ async def test__sync_not_called_for_read_only_methods(
 
     # Need to reinitialise so that mocked _sync is injected into Modifying object
     contents = copy.copy(task_queue._last_good_contents)
-    task_queue.__init__(task_queue._plugin, task_queue._broadcaster)
+    task_queue.__init__(
+        task_queue._plugin, task_queue._broadcaster, ImpersonationConfig()
+    )
     task_queue._restore_from_contents(contents)
 
     await getattr(task_queue, method_name)(*args)
@@ -1512,7 +1543,9 @@ def test__add_runtime_estimates_to_tasks_cathes_errors_and_logs(
 
 async def test_sync_calls__sync_once():
     with patch.object(TaskQueue, "_sync") as mock_sync:
-        task_queue = TaskQueue(QueuePlugin(), Broadcaster())
+        task_queue = TaskQueue(
+            QueuePlugin(), Broadcaster(), impersonation_config=ImpersonationConfig()
+        )
         await task_queue.sync()
 
     mock_sync.assert_called_once()

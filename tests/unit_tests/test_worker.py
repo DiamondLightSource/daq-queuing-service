@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 import pytest
 from blueapi.client.event_bus import OnAnyEvent
@@ -45,6 +45,7 @@ def _get_mock_blueapi_client(
 
     def mock_run_task(
         task_request: TaskRequest,
+        fedid: str,
         on_event: OnAnyEvent,
     ) -> BlueapiResult[
         TaskStatus,
@@ -264,7 +265,7 @@ async def test__wait_for_next_task_polls_until_blueapi_ready(worker: QueueWorker
 
     i = 0
 
-    def mock_get_state():
+    async def mock_get_state():
         nonlocal i
         if i >= 5:
             result: BlueapiResult[WorkerState, ServiceUnavailableError] = BlueapiResult(
@@ -317,3 +318,20 @@ async def test_if_call_not_put_in_progress_by_event_then_call_put_in_progress_an
         "status was not updated to in progress even though the blueapi task is now "
         + "complete!"
     ) in caplog.text
+
+
+async def test_run_task_called_with_fedid_attached_to_call(
+    worker: QueueWorker, only_loop_once: type[Exception]
+):
+    queue = await worker._queue.get_queue()
+    first_task = worker._queue._tasks[queue[0].id]
+
+    with pytest.raises(only_loop_once):
+        await worker.run_loop()
+
+    first_call = first_task.blueapi_calls[0]
+
+    assert isinstance(worker._client.run_task, AsyncMock)
+    worker._client.run_task.assert_called_once_with(
+        first_call.task_request, "abc12345", on_event=ANY
+    )
