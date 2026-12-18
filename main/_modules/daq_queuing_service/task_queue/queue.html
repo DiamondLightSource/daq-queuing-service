@@ -6,7 +6,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>daq_queuing_service.task_queue.queue &#8212; daq-queuing-service 0.2.1.dev16+g04d1e322f documentation</title>
+    <title>daq_queuing_service.task_queue.queue &#8212; daq-queuing-service 0.2.1.dev17+g9c7918fd6 documentation</title>
   
   
   
@@ -39,7 +39,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=18bd87630a240e9c25be" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=18bd87630a240e9c25be" />
 
-    <script src="../../../_static/documentation_options.js?v=729540cf"></script>
+    <script src="../../../_static/documentation_options.js?v=e141b40e"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -460,6 +460,7 @@
                   
   <h1>Source code for daq_queuing_service.task_queue.queue</h1><div class="highlight"><pre>
 <span></span><span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Sequence</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">copy</span><span class="w"> </span><span class="kn">import</span> <span class="n">deepcopy</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enum</span><span class="w"> </span><span class="kn">import</span> <span class="n">StrEnum</span>
@@ -507,6 +508,9 @@
     <span class="n">Task</span><span class="p">,</span>
     <span class="n">TaskWithPosition</span><span class="p">,</span>
 <span class="p">)</span>
+
+<span class="n">_FINISHED_TASK_STATUSES</span> <span class="o">=</span> <span class="p">(</span><span class="n">Status</span><span class="o">.</span><span class="n">COMPLETE</span><span class="p">,</span> <span class="n">Status</span><span class="o">.</span><span class="n">ERROR</span><span class="p">)</span>
+<span class="n">_FINISHED_CALL_STATUSES</span> <span class="o">=</span> <span class="p">(</span><span class="n">CallStatus</span><span class="o">.</span><span class="n">SUCCESS</span><span class="p">,</span> <span class="n">CallStatus</span><span class="o">.</span><span class="n">ERROR</span><span class="p">)</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">TaskRegistry</span><span class="p">(</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Task</span><span class="p">]):</span>
@@ -629,8 +633,10 @@
 <div class="viewcode-block" id="TaskQueue.sync">
 <a class="viewcode-back" href="../../../reference/queue.html#daq_queuing_service.task_queue.queue.TaskQueue.sync">[docs]</a>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">sync</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">:</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">_sync</span><span class="p">()</span></div>
+        <span class="c1"># Entering and exiting _modifying runs _sync on exit, and restores the</span>
+        <span class="c1"># contents of the queue on error.</span>
+        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_modifying</span><span class="p">:</span>
+            <span class="k">pass</span></div>
 
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_sync</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
@@ -638,33 +644,18 @@
 <span class="sd">        tasks to a queue of blueapi calls. This is called every time the queue is</span>
 <span class="sd">        modified, and also right before a call is popped off the front of the queue.</span>
 <span class="sd">        """</span>
+        <span class="n">t1</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">()</span>
         <span class="k">assert</span> <span class="n">get_session_filter</span><span class="p">(</span><span class="n">LOGGER</span><span class="p">)</span><span class="o">.</span><span class="n">instrument_session_var</span><span class="o">.</span><span class="n">get</span><span class="p">()</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">,</span> <span class="p">(</span>
             <span class="s2">"Logger instrument session should not be set at this point"</span>
         <span class="p">)</span>
         <span class="n">LOGGER</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Syncing. Queue before sync: </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">_queue</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-        <span class="k">for</span> <span class="n">task_id</span> <span class="ow">in</span> <span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_queue</span><span class="p">):</span>
-            <span class="n">task</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_tasks</span><span class="p">[</span><span class="n">task_id</span><span class="p">]</span>
-            <span class="k">if</span> <span class="n">task</span><span class="o">.</span><span class="n">status</span> <span class="ow">in</span> <span class="p">(</span><span class="n">Status</span><span class="o">.</span><span class="n">COMPLETE</span><span class="p">,</span> <span class="n">Status</span><span class="o">.</span><span class="n">ERROR</span><span class="p">):</span>
-                <span class="c1"># Move task from queue to history if all blueapi calls complete</span>
-                <span class="c1"># Or an error occurred during one of them</span>
-                <span class="bp">self</span><span class="o">.</span><span class="n">_queue</span><span class="o">.</span><span class="n">remove</span><span class="p">(</span><span class="n">task_id</span><span class="p">)</span>
-                <span class="bp">self</span><span class="o">.</span><span class="n">_history</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">task_id</span><span class="p">)</span>
-                <span class="k">for</span> <span class="n">call</span> <span class="ow">in</span> <span class="nb">filter</span><span class="p">(</span>
-                    <span class="k">lambda</span> <span class="n">call</span><span class="p">:</span> <span class="n">call</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">CallStatus</span><span class="o">.</span><span class="n">WAITING</span><span class="p">,</span> <span class="n">task</span><span class="o">.</span><span class="n">blueapi_calls</span>
-                <span class="p">):</span>
-                    <span class="n">call</span><span class="o">.</span><span class="n">skip</span><span class="p">()</span>
-            <span class="k">elif</span> <span class="n">task</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">Status</span><span class="o">.</span><span class="n">QUEUED</span><span class="p">:</span>
-                <span class="c1"># If task is not in progress calls will be re-calculated</span>
-                <span class="n">task</span><span class="o">.</span><span class="n">blueapi_calls</span> <span class="o">=</span> <span class="p">[]</span>
+
+        <span class="bp">self</span><span class="o">.</span><span class="n">_move_finished_tasks_to_history</span><span class="p">()</span>
 
         <span class="k">try</span><span class="p">:</span>
             <span class="n">new_tasks</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_plugin</span><span class="o">.</span><span class="n">pre_process</span><span class="p">(</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">_get_running_task</span><span class="p">(),</span>
-                <span class="p">[</span>
-                    <span class="bp">self</span><span class="o">.</span><span class="n">_tasks</span><span class="p">[</span><span class="n">task_id</span><span class="p">]</span>
-                    <span class="k">for</span> <span class="n">task_id</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_queue</span>
-                    <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_tasks</span><span class="p">[</span><span class="n">task_id</span><span class="p">]</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">Status</span><span class="o">.</span><span class="n">QUEUED</span>
-                <span class="p">],</span>
+                <span class="p">[</span><span class="n">task</span> <span class="k">for</span> <span class="n">task</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_queue</span><span class="p">()</span> <span class="k">if</span> <span class="n">task</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">Status</span><span class="o">.</span><span class="n">QUEUED</span><span class="p">],</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">_get_history</span><span class="p">(),</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">_get_call_history</span><span class="p">(),</span>
             <span class="p">)</span>
@@ -680,24 +671,22 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">_queue</span> <span class="o">=</span> <span class="p">[</span>
             <span class="n">task_id</span>
             <span class="k">for</span> <span class="n">task_id</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_queue</span>
-            <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_tasks</span><span class="p">[</span><span class="n">task_id</span><span class="p">]</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">Status</span><span class="o">.</span><span class="n">QUEUED</span>
+            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_tasks</span><span class="p">[</span><span class="n">task_id</span><span class="p">]</span><span class="o">.</span><span class="n">status</span> <span class="o">!=</span> <span class="n">Status</span><span class="o">.</span><span class="n">QUEUED</span>
         <span class="p">]</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_queue</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">task</span><span class="o">.</span><span class="n">id</span> <span class="k">for</span> <span class="n">task</span> <span class="ow">in</span> <span class="n">new_tasks</span><span class="p">)</span>
 
-        <span class="c1"># This is needed because pre_process could remove tasks</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_remove_tasks_from_registry</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_tasks</span><span class="o">.</span><span class="n">keys</span><span class="p">()))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_prune_tasks_from_registry</span><span class="p">()</span>
 
+        <span class="c1"># Persist calls which aren't complete but who's parent task is in progress</span>
+        <span class="c1"># Once a task is in progress it is not provided to the plugin for conversion</span>
+        <span class="c1"># More work needed to allow for interleaved calls from different tasks</span>
+        <span class="n">queue_ids</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_queue</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_call_queue</span> <span class="o">=</span> <span class="p">[</span>
-            <span class="c1"># Persist calls which aren't complete but who's parent task is in progress</span>
-            <span class="c1"># Once a task is in progress it is not provided to the plugin for conversion</span>
-            <span class="c1"># More work needed to allow for interleaved calls from different tasks,</span>
-            <span class="c1"># and for in progress tasks to inform conversion</span>
             <span class="n">call</span>
             <span class="k">for</span> <span class="n">call</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_call_queue</span>
-            <span class="k">if</span> <span class="n">call</span><span class="o">.</span><span class="n">parent_task_id</span>
-            <span class="ow">and</span> <span class="n">call</span><span class="o">.</span><span class="n">parent_task_id</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_queue</span>
+            <span class="k">if</span> <span class="n">call</span><span class="o">.</span><span class="n">parent_task_id</span> <span class="ow">in</span> <span class="n">queue_ids</span>
             <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_tasks</span><span class="p">[</span><span class="n">call</span><span class="o">.</span><span class="n">parent_task_id</span><span class="p">]</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">Status</span><span class="o">.</span><span class="n">IN_PROGRESS</span>
-            <span class="ow">and</span> <span class="n">call</span><span class="o">.</span><span class="n">status</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="n">CallStatus</span><span class="o">.</span><span class="n">SUCCESS</span><span class="p">,</span> <span class="n">CallStatus</span><span class="o">.</span><span class="n">ERROR</span><span class="p">)</span>
+            <span class="ow">and</span> <span class="n">call</span><span class="o">.</span><span class="n">status</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_FINISHED_CALL_STATUSES</span>
         <span class="p">]</span>
 
         <span class="k">try</span><span class="p">:</span>
@@ -715,10 +704,9 @@
 
         <span class="bp">self</span><span class="o">.</span><span class="n">_call_queue</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">new_calls</span><span class="p">)</span>
 
+        <span class="c1"># Add children to parent tasks</span>
         <span class="k">for</span> <span class="n">call</span> <span class="ow">in</span> <span class="n">new_calls</span><span class="p">:</span>
-            <span class="c1"># Add children to parent tasks</span>
-            <span class="k">if</span> <span class="n">call</span><span class="o">.</span><span class="n">parent_task_id</span><span class="p">:</span>
-                <span class="bp">self</span><span class="o">.</span><span class="n">_tasks</span><span class="p">[</span><span class="n">call</span><span class="o">.</span><span class="n">parent_task_id</span><span class="p">]</span><span class="o">.</span><span class="n">blueapi_calls</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">call</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_tasks</span><span class="p">[</span><span class="n">call</span><span class="o">.</span><span class="n">parent_task_id</span><span class="p">]</span><span class="o">.</span><span class="n">blueapi_calls</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">call</span><span class="p">)</span>
 
         <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_call_queue</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_pause_queue</span><span class="p">(</span><span class="n">PauseReason</span><span class="o">.</span><span class="n">EMPTY_QUEUE</span><span class="p">)</span>
@@ -729,6 +717,26 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">_broadcast_changes</span><span class="p">()</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_modifying</span><span class="o">.</span><span class="n">notify_all</span><span class="p">()</span>
         <span class="n">LOGGER</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Queue after sync: </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">_queue</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="n">LOGGER</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Sync complete in </span><span class="si">{</span><span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">()</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">t1</span><span class="si">}</span><span class="s2">s"</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_move_finished_tasks_to_history</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="n">_queue_copy</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_queue</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_queue</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">task_id</span> <span class="ow">in</span> <span class="n">_queue_copy</span><span class="p">:</span>
+            <span class="n">task</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_tasks</span><span class="p">[</span><span class="n">task_id</span><span class="p">]</span>
+            <span class="k">if</span> <span class="n">task</span><span class="o">.</span><span class="n">status</span> <span class="ow">in</span> <span class="n">_FINISHED_TASK_STATUSES</span><span class="p">:</span>
+                <span class="c1"># Move task from queue to history if all blueapi calls complete</span>
+                <span class="c1"># Or an error occurred during one of them</span>
+
+                <span class="bp">self</span><span class="o">.</span><span class="n">_history</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">task_id</span><span class="p">)</span>
+                <span class="k">for</span> <span class="n">call</span> <span class="ow">in</span> <span class="n">task</span><span class="o">.</span><span class="n">blueapi_calls</span><span class="p">:</span>
+                    <span class="k">if</span> <span class="n">call</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">CallStatus</span><span class="o">.</span><span class="n">WAITING</span><span class="p">:</span>
+                        <span class="n">call</span><span class="o">.</span><span class="n">skip</span><span class="p">()</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_queue</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">task_id</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">task</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">Status</span><span class="o">.</span><span class="n">QUEUED</span><span class="p">:</span>
+                    <span class="c1"># If task is not in progress calls will be re-calculated</span>
+                    <span class="n">task</span><span class="o">.</span><span class="n">blueapi_calls</span> <span class="o">=</span> <span class="p">[]</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_copy_contents</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">QueueContents</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">deepcopy</span><span class="p">(</span>
@@ -745,8 +753,6 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">_last_good_contents</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_copy_contents</span><span class="p">()</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_restore_from_contents</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">contents</span><span class="p">:</span> <span class="n">QueueContents</span><span class="p">):</span>
-        <span class="n">LOGGER</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Restoring to contents: </span><span class="si">{</span><span class="n">contents</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-
         <span class="n">restored</span> <span class="o">=</span> <span class="n">deepcopy</span><span class="p">(</span><span class="n">contents</span><span class="p">)</span>
 
         <span class="bp">self</span><span class="o">.</span><span class="n">_tasks</span> <span class="o">=</span> <span class="n">TaskRegistry</span><span class="p">(</span><span class="n">restored</span><span class="p">[</span><span class="s2">"tasks"</span><span class="p">])</span>
@@ -760,6 +766,7 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">_restore_from_contents</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_last_good_contents</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_broadcast_changes</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="n">LOGGER</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s2">"Broadcasting changes"</span><span class="p">)</span>
         <span class="n">queue</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_queue_with_positions</span><span class="p">()</span>
         <span class="n">history</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_history</span><span class="p">()</span>
 
@@ -1069,9 +1076,9 @@
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">cancel_all_tasks</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">TaskWithPosition</span><span class="p">]:</span>
         <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_modifying</span><span class="p">:</span>
             <span class="n">task_ids</span> <span class="o">=</span> <span class="p">[</span>
-                <span class="nb">id</span>
-                <span class="k">for</span> <span class="nb">id</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_queue</span>
-                <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_task_by_id</span><span class="p">(</span><span class="nb">id</span><span class="p">)</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">Status</span><span class="o">.</span><span class="n">QUEUED</span>
+                <span class="n">task_id</span>
+                <span class="k">for</span> <span class="n">task_id</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_queue</span>
+                <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_tasks</span><span class="p">[</span><span class="n">task_id</span><span class="p">]</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">Status</span><span class="o">.</span><span class="n">QUEUED</span>
             <span class="p">]</span>
             <span class="n">cancelled_tasks</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_cancel_tasks</span><span class="p">(</span><span class="n">task_ids</span><span class="p">)</span>
         <span class="n">LOGGER</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s2">"Successfully cleared all queued tasks"</span><span class="p">)</span>
@@ -1219,23 +1226,15 @@
 
         <span class="k">return</span> <span class="n">removed_ids</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_remove_tasks_from_registry</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">task_ids</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="c1"># Only removes tasks not present in the queue or history</span>
-        <span class="c1"># So should remove tasks from queue/history before removing from registry</span>
-        <span class="k">def</span><span class="w"> </span><span class="nf">should_be_removed</span><span class="p">(</span><span class="n">task_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-            <span class="k">return</span> <span class="p">(</span>
-                <span class="n">task_id</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_tasks</span>
-                <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_tasks</span><span class="p">[</span><span class="n">task_id</span><span class="p">]</span><span class="o">.</span><span class="n">status</span> <span class="o">!=</span> <span class="n">Status</span><span class="o">.</span><span class="n">IN_PROGRESS</span>
-                <span class="ow">and</span> <span class="n">task_id</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_queue</span>
-                <span class="ow">and</span> <span class="n">task_id</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_history</span>
-            <span class="p">)</span>
-
-        <span class="n">removed_ids</span> <span class="o">=</span> <span class="p">[</span><span class="n">task_id</span> <span class="k">for</span> <span class="n">task_id</span> <span class="ow">in</span> <span class="n">task_ids</span> <span class="k">if</span> <span class="n">should_be_removed</span><span class="p">(</span><span class="n">task_id</span><span class="p">)]</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_prune_tasks_from_registry</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Removes tasks not present in the queue or history. Tasks should be removed</span>
+<span class="sd">        from queue/history before removing from registry"""</span>
+        <span class="n">to_keep</span> <span class="o">=</span> <span class="p">{</span><span class="o">*</span><span class="bp">self</span><span class="o">.</span><span class="n">_queue</span><span class="p">,</span> <span class="o">*</span><span class="bp">self</span><span class="o">.</span><span class="n">_history</span><span class="p">}</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_tasks</span> <span class="o">=</span> <span class="n">TaskRegistry</span><span class="p">(</span>
             <span class="p">{</span>
                 <span class="n">task_id</span><span class="p">:</span> <span class="n">task</span>
                 <span class="k">for</span> <span class="n">task_id</span><span class="p">,</span> <span class="n">task</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_tasks</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
-                <span class="k">if</span> <span class="n">task</span><span class="o">.</span><span class="n">id</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">removed_ids</span>
+                <span class="k">if</span> <span class="n">task_id</span> <span class="ow">in</span> <span class="n">to_keep</span>
             <span class="p">}</span>
         <span class="p">)</span>
 
