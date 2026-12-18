@@ -277,16 +277,21 @@ async def test_cancel_all_tasks_cancels_all_queued_tasks(
     assert task_queue_in_progress._queue == ["0"]  # This one is in progress
 
 
-async def test__remove_tasks_from_registry_does_not_remove_tasks_if_in_queue_or_history(
+async def test__prune_tasks_from_registry_removes_tasks_not_in_queue_or_history(
     task_queue_with_history: TaskQueue,
 ):
-    assert "0" in task_queue_with_history._history
-    assert "4" in task_queue_with_history._queue
+    assert task_queue_with_history._history == ["0", "1"]
+    assert task_queue_with_history._queue == ["2", "3", "4"]
 
-    task_queue_with_history._remove_tasks_from_registry(["0", "4"])
+    task_queue_with_history._prune_tasks_from_registry()
 
-    assert "0" in task_queue_with_history._tasks
-    assert "4" in task_queue_with_history._tasks
+    assert list(task_queue_with_history._tasks.keys()) == ["0", "1", "2", "3", "4"]
+
+    task_queue_with_history._history.remove("0")
+    task_queue_with_history._queue.remove("3")
+    task_queue_with_history._prune_tasks_from_registry()
+
+    assert list(task_queue_with_history._tasks.keys()) == ["1", "2", "4"]
 
 
 async def test_get_queue_only_returns_tasks_in_queue(
@@ -759,6 +764,16 @@ async def test_unpausing_queue_allows_tasks_to_being_claimed(task_queue: TaskQue
             QueueState(paused=False, last_pause_reason=PauseReason.ERROR),
             PauseReason.USER_REQUESTED,
             QueueState(paused=True, last_pause_reason=PauseReason.USER_REQUESTED),
+        ),
+        (
+            QueueState(paused=True, last_pause_reason=PauseReason.PLUGIN_REQUESTED),
+            PauseReason.ERROR,
+            QueueState(paused=True, last_pause_reason=PauseReason.ERROR),
+        ),
+        (
+            QueueState(paused=True, last_pause_reason=PauseReason.EMPTY_QUEUE),
+            PauseReason.ERROR,
+            QueueState(paused=True, last_pause_reason=PauseReason.ERROR),
         ),
     ],
 )
@@ -1534,3 +1549,39 @@ async def test_sync_calls__sync_once():
         await task_queue.sync()
 
     mock_sync.assert_called_once()
+
+
+async def test_get_experiments_returns_experiments(task_queue_in_progress: TaskQueue):
+    result = await task_queue_in_progress.get_experiments()
+    assert result == [
+        Experiment(
+            name="test_experiment",
+            instrument_session="",
+            sample=make_sample("test_8_0", "0"),
+            experiment_definition=ExperimentDefinition(name="test", id="0", data={}),
+        ),
+        Experiment(
+            name="test_experiment",
+            instrument_session="",
+            sample=make_sample("test_8_1", "1"),
+            experiment_definition=ExperimentDefinition(name="test", id="1", data={}),
+        ),
+        Experiment(
+            name="test_experiment",
+            instrument_session="",
+            sample=make_sample("test_8_2", "2"),
+            experiment_definition=ExperimentDefinition(name="test", id="2", data={}),
+        ),
+        Experiment(
+            name="test_experiment",
+            instrument_session="",
+            sample=make_sample("test_8_3", "3"),
+            experiment_definition=ExperimentDefinition(name="test", id="3", data={}),
+        ),
+        Experiment(
+            name="test_experiment",
+            instrument_session="",
+            sample=make_sample("test_8_4", "4"),
+            experiment_definition=ExperimentDefinition(name="test", id="4", data={}),
+        ),
+    ]

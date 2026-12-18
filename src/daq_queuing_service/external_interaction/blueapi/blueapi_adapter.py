@@ -1,6 +1,6 @@
 import asyncio
 from dataclasses import dataclass
-from typing import Generic, TypeVar
+from typing import TypeVar
 
 from blueapi.client import BlueapiRestClient
 from blueapi.client.event_bus import OnAnyEvent
@@ -22,7 +22,7 @@ E = TypeVar("E", bound=Exception)
 
 
 @dataclass(frozen=True)
-class BlueapiResult(Generic[T, E]):
+class BlueapiResult[T, E: Exception]:
     value: T | None = None
     error: E | None = None
 
@@ -59,8 +59,7 @@ class BlueapiClientAdapter:
         | ServiceUnavailableError
         | UnauthorisedAccessError,
     ]:
-        #  Waiting on https://github.com/DiamondLightSource/blueapi/pull/1553
-        self._client.session_manager = UDCTokenSource(fedid_to_impersonate=fedid)  # type: ignore
+        self._client.token_source = UDCTokenSource(fedid_to_impersonate=fedid)
 
         # https://github.com/DiamondLightSource/blueapi/issues/1833 should clean this up
         blocking_iterator = iter(self._client.run_blocking(task_request))
