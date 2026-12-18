@@ -11,9 +11,7 @@ def get_blueapi_client(
     blueapi_config: BlueapiConfig, token_source: UDCTokenSource
 ) -> BlueapiClient:
     blueapi_rest_client = BlueapiRestClient(
-        config=blueapi_config.api,
-        #  Waiting on https://github.com/DiamondLightSource/blueapi/pull/1553
-        session_manager=token_source,  # type: ignore
+        config=blueapi_config.api, token_source=token_source
     )
 
     if blueapi_config.stomp.enabled:
