@@ -1,4 +1,5 @@
 from functools import cached_property
+from typing import Any
 
 from blueapi.service.model import TaskRequest
 from blueapi.worker.event import TaskError
@@ -11,12 +12,16 @@ from daq_queuing_service.external_interaction.blueapi.blueapi_call import (
     BlueapiCallResponse,
 )
 from daq_queuing_service.external_interaction.tiled.tiled import get_tiled_client
-from daq_queuing_service.log import LOGGER
-from daq_queuing_service.plugins.converter import Converter
+from daq_queuing_service.log import (
+    LOGGER,
+    add_session_to_logger,
+)
+from daq_queuing_service.plugins.base_plugin import QueuePlugin
 from daq_queuing_service.plugins.i15_1.auxiliary import (
     AuxiliaryScan,
     AuxiliaryScanType,
     TiledAuxiliary,
+    get_background_temperatures,
     is_auxiliary_experiment,
 )
 from daq_queuing_service.plugins.i15_1.plans import (
@@ -42,7 +47,9 @@ CONFIG_SERVER_URL = "https://i15-1-daq-config.diamond.ac.uk"
 STANDARDS_PUCK_CONFIG_PATH = (
     "/dls_sw/i15-1/software/daq_configuration/standards_puck.json"
 )
-QUEUE_PARAMS_CONFIG_PATH = "/dls_sw/i15-1/software/daq_configuration/queue_params.toml"
+QUEUE_PARAMS_CONFIG_PATH = (
+    "/dls_sw/i15-1/software/daq_configuration/queue_parameters.toml"
+)
 
 
 def _filter_auxiliary_scans(tasks: list[Task]) -> list[tuple[int, AuxiliaryScan]]:
@@ -54,7 +61,7 @@ def _filter_auxiliary_scans(tasks: list[Task]) -> list[tuple[int, AuxiliaryScan]
     ]
 
 
-class I151Converter(Converter):
+class I151Plugin(QueuePlugin):
     def __init__(self):
         # First key is the ID of the task using the auxiliary scan
         self._tiled_auxiliary_scans: dict[
@@ -83,7 +90,7 @@ class I151Converter(Converter):
         current_task: TaskWithPosition | None,
         queue: list[Task],
         history: list[TaskWithPosition],
-        call_history: list[BlueapiCall],
+        call_history: list[BlueapiCallResponse],
     ) -> list[Task]:
         self._config_client.reset_cache()
         if self._queue_params.add_auxiliary_scans:
@@ -94,34 +101,38 @@ class I151Converter(Converter):
         self,
         queue: list[TaskWithPosition],
         history: list[TaskWithPosition],
-        call_history: list[BlueapiCall],
+        call_history: list[BlueapiCallResponse],
     ) -> list[BlueapiCall]:
         call_list: list[BlueapiCall] = []
 
         for task in queue:
-            match task.experiment:
-                case TaskRequest():
-                    call_list.append(
-                        BlueapiCall(
-                            task_request=task.experiment, parent_task_id=task.id
-                        )
-                    )
-                case Experiment():
-                    call_list.extend(
-                        [
-                            BlueapiCall(task_request=b_api_task, parent_task_id=task.id)
-                            for b_api_task in (
-                                self._construct_blueapi_tasks_from_experiment(
-                                    task.experiment, task.id
-                                )
+            with add_session_to_logger(task.experiment.instrument_session):
+                match task.experiment:
+                    case TaskRequest():
+                        call_list.append(
+                            BlueapiCall(
+                                task_request=task.experiment, parent_task_id=task.id
                             )
-                        ]
-                    )
+                        )
+                    case Experiment():
+                        call_list.extend(
+                            [
+                                BlueapiCall(
+                                    task_request=b_api_task, parent_task_id=task.id
+                                )
+                                for b_api_task in (
+                                    self._construct_blueapi_tasks_from_experiment(
+                                        task.experiment, task.id
+                                    )
+                                )
+                            ]
+                        )
         return call_list
 
     def pause_on_fail_blueapi_call(
-        self, call: BlueapiCallResponse, errors: list[str | TaskError] | None
+        self, call: BlueapiCall, errors: list[str | TaskError] | None
     ) -> bool:
+
         for error in errors or []:
             if isinstance(error, TaskError):
                 if "Robot load failed, no sample found at puck" in error.message:
@@ -148,13 +159,16 @@ class I151Converter(Converter):
 
         plans: list[TaskRequest] = []
 
-        if sample and self._queue_params.do_robot_load:
-            plans.append(get_robot_load(sample, session))
+        if self._queue_params.do_robot_load:
+            if sample:
+                plans.append(get_robot_load(sample, session))
+            else:
+                plans.append(get_robot_unload(session))
 
         if self._queue_params.do_wait_for_beam:
             plans.append(get_wait_for_beam(session))
 
-        if sample and self._queue_params.do_centring:
+        if sample and sample.data.get("composition") and self._queue_params.do_centring:
             plans.append(get_centre_sample(centring_params, experiment))
             if self._queue_params.do_wait_for_beam:
                 plans.append(get_wait_for_beam(session))
@@ -187,26 +201,27 @@ class I151Converter(Converter):
         new_tasks: list[Task] = []
 
         for task in tasks:
-            experiment = task.experiment
-            if isinstance(experiment, Experiment) and not is_auxiliary_experiment(
-                experiment
-            ):
-                instrument_session = experiment.instrument_session
-
-                required_auxiliary_scans = self._get_required_auxiliary_scans(
+            with add_session_to_logger(task.experiment.instrument_session):
+                experiment = task.experiment
+                if isinstance(experiment, Experiment) and not is_auxiliary_experiment(
                     experiment
-                )
+                ):
+                    instrument_session = experiment.instrument_session
 
-                for required_auxiliary in required_auxiliary_scans:
-                    new_tasks = self._ensure_auxiliary_in_queue_or_tiled(
-                        required_auxiliary,
-                        current_task,
-                        new_tasks,
-                        task.id,
-                        instrument_session,
+                    required_auxiliary_scans = self._get_required_auxiliary_scans(
+                        experiment
                     )
 
-            new_tasks.append(task)
+                    for required_auxiliary in required_auxiliary_scans:
+                        new_tasks = self._ensure_auxiliary_in_queue_or_tiled(
+                            required_auxiliary,
+                            current_task,
+                            new_tasks,
+                            task.id,
+                            instrument_session,
+                        )
+
+                new_tasks.append(task)
         return new_tasks
 
     def _ensure_auxiliary_in_queue_or_tiled(
@@ -216,7 +231,7 @@ class I151Converter(Converter):
         new_tasks: list[Task],
         task_id: str,
         instrument_session: str,
-    ):
+    ) -> list[Task]:
         if (
             current_task
             and isinstance(current_task.experiment, Experiment)
@@ -244,7 +259,7 @@ class I151Converter(Converter):
 
         LOGGER.info(
             f"No existing suitable auxiliary scans found for {required_auxiliary}, "
-            + "modifying or adding one"
+            + "modifying or adding one",
         )
         return self._add_or_replace_auxiliary_scan(
             required_auxiliary,
@@ -282,14 +297,21 @@ class I151Converter(Converter):
     def _get_required_auxiliary_scans(
         self, experiment: Experiment
     ) -> list[AuxiliaryScan]:
-        # This should be fleshed out https://github.com/DiamondLightSource/daq-queuing-service/issues/79
         time_per_pdf = experiment.experiment_definition.data["time_per_pdf"]
+        q_max = experiment.experiment_definition.data["q_max"]
+        list_of_temperatures = experiment.experiment_definition.data.get(
+            "list_of_temperatures"
+        )
+        if list_of_temperatures:
+            list_of_temperatures = get_background_temperatures(list_of_temperatures)
+
         assert experiment.sample
         return [
             AuxiliaryScan(
                 instrument_session=experiment.instrument_session,
                 pin=None,
                 time_per_pdf=time_per_pdf,
+                q_max=q_max,
             ),
             AuxiliaryScan(
                 instrument_session=experiment.instrument_session,
@@ -297,6 +319,8 @@ class I151Converter(Converter):
                     capillary=experiment.sample.data["capillary"], contents=None
                 ),
                 time_per_pdf=time_per_pdf,
+                q_max=q_max,
+                list_of_temperatures=list_of_temperatures,
             ),
             AuxiliaryScan(
                 instrument_session=experiment.instrument_session,
@@ -304,6 +328,7 @@ class I151Converter(Converter):
                     capillary=experiment.sample.data["capillary"], contents="Silicon"
                 ),
                 time_per_pdf=time_per_pdf,
+                q_max=q_max,
             ),
         ]
 
@@ -311,6 +336,22 @@ class I151Converter(Converter):
         self, auxiliary_scan: AuxiliaryScan, instrument_session: str
     ) -> Experiment:
         LOGGER.debug(f"Constructing experiment for auxiliary scan: {auxiliary_scan}")
+        data: dict[str, Any] = {
+            "time_per_pdf": auxiliary_scan.time_per_pdf,
+            "q_max": auxiliary_scan.q_max,
+        }
+        if auxiliary_scan.list_of_temperatures:
+            settle_time = (
+                self._queue_params.blower_auxiliary_collection_params.settle_time_s
+            )
+            ramp_rate = self._queue_params.blower_auxiliary_collection_params.ramp_rate
+            data.update(
+                {
+                    "list_of_temperatures": auxiliary_scan.list_of_temperatures,
+                    "ramp_rate": ramp_rate,
+                    "settle_time": settle_time,
+                }
+            )
 
         sample = self._construct_auxiliary_sample(auxiliary_scan.pin)
         experiment_name = (
@@ -322,12 +363,11 @@ class I151Converter(Converter):
         return Experiment(
             name=experiment_name,
             instrument_session=instrument_session,
-            # Need to get sample info for test samples (air, empty capillary etc)
             sample=sample,
             experiment_definition=ExperimentDefinition(
                 name=auxiliary_scan.kind,
                 id="",
-                data={"time_per_pdf": auxiliary_scan.time_per_pdf},
+                data=data,
             ),
         )
 

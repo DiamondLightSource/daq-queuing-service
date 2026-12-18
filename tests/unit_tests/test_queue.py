@@ -1,11 +1,14 @@
 import asyncio
 import copy
+import logging
+from datetime import datetime
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 from blueapi.service.model import TaskRequest
 from blueapi.worker.event import TaskError, TaskResult
+from pytest import LogCaptureFixture
 
 from daq_queuing_service.broadcaster import Broadcaster
 from daq_queuing_service.external_interaction.blueapi.blueapi_call import (
@@ -13,7 +16,8 @@ from daq_queuing_service.external_interaction.blueapi.blueapi_call import (
     BlueapiCallResponse,
     CallStatus,
 )
-from daq_queuing_service.plugins.converter import Converter, ConverterError
+from daq_queuing_service.plugins import QueuePlugin
+from daq_queuing_service.plugins.utils import PluginError
 from daq_queuing_service.task_queue.queue import (
     PauseReason,
     QueueContents,
@@ -65,8 +69,8 @@ async def test_add_tasks_adds_to_end_when_no_position_given(task_queue: TaskQueu
     assert set(task_queue._tasks.keys()) == {"0", "1", "2", "3", "4", "new"}
 
 
-async def test_add_tasks_adds_to_call_queue(converter: Converter):
-    task_queue = TaskQueue(converter=converter, broadcaster=Broadcaster())
+async def test_add_tasks_adds_to_call_queue(queue_plugin: QueuePlugin):
+    task_queue = TaskQueue(plugin=queue_plugin, broadcaster=Broadcaster())
     await task_queue.add_tasks([make_new_task("new"), make_new_task("new_2")])
     assert task_queue._call_queue == [
         BlueapiCall(
@@ -167,9 +171,9 @@ async def test_move_task_works_as_expected_and_returns_new_position(
     new_position: int,
     expected_order: list[int],
     expected_return_value: int,
-    converter: Converter,
+    queue_plugin: QueuePlugin,
 ):
-    queue = TaskQueue(converter=converter, broadcaster=Broadcaster())
+    queue = TaskQueue(plugin=queue_plugin, broadcaster=Broadcaster())
     tasks = [make_new_task(str(i)) for i in range(10)]
     await queue.add_tasks(tasks)
     task = str(task_to_move)
@@ -263,16 +267,21 @@ async def test_cancel_all_tasks_cancels_all_queued_tasks(
     assert task_queue_in_progress._queue == ["0"]  # This one is in progress
 
 
-async def test__remove_tasks_from_registry_does_not_remove_tasks_if_in_queue_or_history(
+async def test__prune_tasks_from_registry_removes_tasks_not_in_queue_or_history(
     task_queue_with_history: TaskQueue,
 ):
-    assert "0" in task_queue_with_history._history
-    assert "4" in task_queue_with_history._queue
+    assert task_queue_with_history._history == ["0", "1"]
+    assert task_queue_with_history._queue == ["2", "3", "4"]
 
-    task_queue_with_history._remove_tasks_from_registry(["0", "4"])
+    task_queue_with_history._prune_tasks_from_registry()
 
-    assert "0" in task_queue_with_history._tasks
-    assert "4" in task_queue_with_history._tasks
+    assert list(task_queue_with_history._tasks.keys()) == ["0", "1", "2", "3", "4"]
+
+    task_queue_with_history._history.remove("0")
+    task_queue_with_history._queue.remove("3")
+    task_queue_with_history._prune_tasks_from_registry()
+
+    assert list(task_queue_with_history._tasks.keys()) == ["1", "2", "4"]
 
 
 async def test_get_queue_only_returns_tasks_in_queue(
@@ -297,18 +306,21 @@ async def test_get_queue_only_returns_tasks_in_queue(
                     task_request=TaskRequest(name="test", instrument_session=""),
                     parent_task_id="2",
                     status=CallStatus.IN_PROGRESS,
-                    time_started="2026-04-17T15:02:00.000000",
+                    time_started=datetime.fromisoformat("2026-04-17T15:02:00"),
                     time_completed=None,
                     errors=[],
                     result=None,
                     blueapi_id=None,
                     tiled_ids=[],
                     scan_ids=[],
+                    runtime=None,
                 )
             ],
             position=0,
             kind=TaskKind.EXPERIMENT,
             user=None,
+            runtime=None,
+            estimated_runtime=100,
         ),
         TaskWithPosition(
             experiment=Experiment(
@@ -333,11 +345,14 @@ async def test_get_queue_only_returns_tasks_in_queue(
                     blueapi_id=None,
                     tiled_ids=[],
                     scan_ids=[],
+                    runtime=None,
                 )
             ],
             position=1,
             kind=TaskKind.EXPERIMENT,
             user=None,
+            runtime=None,
+            estimated_runtime=100,
         ),
         TaskWithPosition(
             experiment=Experiment(
@@ -362,11 +377,14 @@ async def test_get_queue_only_returns_tasks_in_queue(
                     blueapi_id=None,
                     tiled_ids=[],
                     scan_ids=[],
+                    runtime=None,
                 )
             ],
             position=2,
             kind=TaskKind.EXPERIMENT,
             user=None,
+            runtime=None,
+            estimated_runtime=100,
         ),
     ]
 
@@ -393,8 +411,8 @@ async def test_get_history_only_returns_tasks_in_history(
                     task_request=TaskRequest(name="test", instrument_session=""),
                     parent_task_id="0",
                     status=CallStatus.ERROR,
-                    time_started="2026-04-17T15:00:00.000000",
-                    time_completed="2026-04-17T15:00:59.000000",
+                    time_started=datetime.fromisoformat("2026-04-17T15:00:00"),
+                    time_completed=datetime.fromisoformat("2026-04-17T15:00:59"),
                     errors=[
                         TaskError(
                             outcome="error",
@@ -406,11 +424,14 @@ async def test_get_history_only_returns_tasks_in_history(
                     blueapi_id=None,
                     tiled_ids=[],
                     scan_ids=[],
+                    runtime=59,
                 )
             ],
             position=None,
             kind=TaskKind.EXPERIMENT,
             user=None,
+            runtime=59,
+            estimated_runtime=100,
         ),
         TaskWithPosition(
             experiment=Experiment(
@@ -428,18 +449,21 @@ async def test_get_history_only_returns_tasks_in_history(
                     task_request=TaskRequest(name="test", instrument_session=""),
                     parent_task_id="1",
                     status=CallStatus.SUCCESS,
-                    time_started="2026-04-17T15:01:00.000000",
-                    time_completed="2026-04-17T15:01:59.000000",
+                    time_started=datetime.fromisoformat("2026-04-17T15:01:00"),
+                    time_completed=datetime.fromisoformat("2026-04-17T15:01:59"),
                     errors=[],
                     result=TaskResult(result=None, type="NoneType"),
                     blueapi_id=None,
                     tiled_ids=[],
                     scan_ids=[],
+                    runtime=59,
                 )
             ],
             position=None,
             kind=TaskKind.EXPERIMENT,
             user=None,
+            runtime=59,
+            estimated_runtime=100,
         ),
     ]
 
@@ -467,8 +491,8 @@ async def test_get_tasks_returns_tasks_in_queue_and_history(
                     task_request=TaskRequest(name="test", instrument_session=""),
                     parent_task_id="0",
                     status=CallStatus.ERROR,
-                    time_started="2026-04-17T15:00:00.000000",
-                    time_completed="2026-04-17T15:00:59.000000",
+                    time_started=datetime.fromisoformat("2026-04-17T15:00:00"),
+                    time_completed=datetime.fromisoformat("2026-04-17T15:00:59"),
                     errors=[
                         TaskError(
                             outcome="error",
@@ -480,11 +504,14 @@ async def test_get_tasks_returns_tasks_in_queue_and_history(
                     blueapi_id=None,
                     tiled_ids=[],
                     scan_ids=[],
+                    runtime=59,
                 )
             ],
             position=None,
             kind=TaskKind.EXPERIMENT,
             user=None,
+            runtime=59,
+            estimated_runtime=100,
         ),
         TaskWithPosition(
             experiment=Experiment(
@@ -502,18 +529,21 @@ async def test_get_tasks_returns_tasks_in_queue_and_history(
                     task_request=TaskRequest(name="test", instrument_session=""),
                     parent_task_id="1",
                     status=CallStatus.SUCCESS,
-                    time_started="2026-04-17T15:01:00.000000",
-                    time_completed="2026-04-17T15:01:59.000000",
+                    time_started=datetime.fromisoformat("2026-04-17T15:01:00"),
+                    time_completed=datetime.fromisoformat("2026-04-17T15:01:59"),
                     errors=[],
                     result=TaskResult(result=None, type="NoneType"),
                     blueapi_id=None,
                     tiled_ids=[],
                     scan_ids=[],
+                    runtime=59,
                 )
             ],
             position=None,
             kind=TaskKind.EXPERIMENT,
             user=None,
+            runtime=59,
+            estimated_runtime=100,
         ),
         TaskWithPosition(
             experiment=Experiment(
@@ -531,18 +561,21 @@ async def test_get_tasks_returns_tasks_in_queue_and_history(
                     task_request=TaskRequest(name="test", instrument_session=""),
                     parent_task_id="2",
                     status=CallStatus.IN_PROGRESS,
-                    time_started="2026-04-17T15:02:00.000000",
+                    time_started=datetime.fromisoformat("2026-04-17T15:02:00"),
                     time_completed=None,
                     errors=[],
                     result=None,
                     blueapi_id=None,
                     tiled_ids=[],
                     scan_ids=[],
+                    runtime=None,
                 )
             ],
             position=0,
             kind=TaskKind.EXPERIMENT,
             user=None,
+            runtime=None,
+            estimated_runtime=100,
         ),
         TaskWithPosition(
             experiment=Experiment(
@@ -567,11 +600,14 @@ async def test_get_tasks_returns_tasks_in_queue_and_history(
                     blueapi_id=None,
                     tiled_ids=[],
                     scan_ids=[],
+                    runtime=None,
                 )
             ],
             position=1,
             kind=TaskKind.EXPERIMENT,
             user=None,
+            runtime=None,
+            estimated_runtime=100,
         ),
         TaskWithPosition(
             experiment=Experiment(
@@ -596,11 +632,14 @@ async def test_get_tasks_returns_tasks_in_queue_and_history(
                     blueapi_id=None,
                     tiled_ids=[],
                     scan_ids=[],
+                    runtime=None,
                 )
             ],
             position=2,
             kind=TaskKind.EXPERIMENT,
             user=None,
+            runtime=None,
+            estimated_runtime=100,
         ),
     ]
 
@@ -706,17 +745,27 @@ async def test_unpausing_queue_allows_tasks_to_being_claimed(task_queue: TaskQue
             PauseReason.USER_REQUESTED,
             QueueState(paused=True, last_pause_reason=PauseReason.USER_REQUESTED),
         ),
+        (
+            QueueState(paused=True, last_pause_reason=PauseReason.PLUGIN_REQUESTED),
+            PauseReason.ERROR,
+            QueueState(paused=True, last_pause_reason=PauseReason.ERROR),
+        ),
+        (
+            QueueState(paused=True, last_pause_reason=PauseReason.EMPTY_QUEUE),
+            PauseReason.ERROR,
+            QueueState(paused=True, last_pause_reason=PauseReason.ERROR),
+        ),
     ],
 )
 async def test__pause_queue_if_queue_already_paused_then_last_reason_kept_unless_error(
     initial_state: QueueState,
     pause_reason: PauseReason,
     expected_state: QueueState,
-    task_queue: TaskQueue,
+    task_queue_no_runtime: TaskQueue,
 ):
-    task_queue._state = initial_state
-    task_queue._pause_queue(reason=pause_reason)
-    assert task_queue.state == expected_state
+    task_queue_no_runtime._state = initial_state
+    task_queue_no_runtime._pause_queue(reason=pause_reason)
+    assert task_queue_no_runtime.state == expected_state
 
 
 async def test_claim_next_call_once_available_claims_task_and_returns(
@@ -779,7 +828,7 @@ async def test_wait_until_call_available_waits_if_queue_paused(
 
 
 async def test_wait_until_call_available_waits_if_queue_empty():
-    task_queue = TaskQueue(Converter(), Broadcaster())
+    task_queue = TaskQueue(QueuePlugin(), Broadcaster())
     with pytest.raises(asyncio.TimeoutError):
         await asyncio.wait_for(task_queue.wait_until_call_available(), timeout=0.05)
 
@@ -824,28 +873,30 @@ async def test_complete_call_does_not_pause_queue_if_plugin_decides(
     task_queue: TaskQueue,
 ):
     assert task_queue.state == QueueState(
-        paused=False, last_pause_reason=PauseReason.EMPTY_QUEUE
+        paused=False, last_pause_reason=PauseReason.EMPTY_QUEUE, estimated_runtime=500
     )
     call = await task_queue.get_next_call_once_available()
     call.put_in_progress()
     await task_queue.complete_call(call, TaskResult(result=None, type="NoneType"))
     assert task_queue.state == QueueState(
-        paused=False, last_pause_reason=PauseReason.EMPTY_QUEUE
+        paused=False, last_pause_reason=PauseReason.EMPTY_QUEUE, estimated_runtime=400
     )
 
 
 async def test_complete_call_pauses_queue_if_plugin_decides(
-    task_queue: TaskQueue, converter: Converter
+    task_queue: TaskQueue, queue_plugin: QueuePlugin
 ):
-    converter.pause_on_complete_blueapi_call = MagicMock(return_value=True)
+    queue_plugin.pause_on_complete_blueapi_call = MagicMock(return_value=True)
     assert task_queue.state == QueueState(
-        paused=False, last_pause_reason=PauseReason.EMPTY_QUEUE
+        paused=False, last_pause_reason=PauseReason.EMPTY_QUEUE, estimated_runtime=500
     )
     call = await task_queue.get_next_call_once_available()
     call.put_in_progress()
     await task_queue.complete_call(call, TaskResult(result=None, type="NoneType"))
     assert task_queue.state == QueueState(
-        paused=True, last_pause_reason=PauseReason.PLUGIN_REQUESTED
+        paused=True,
+        last_pause_reason=PauseReason.PLUGIN_REQUESTED,
+        estimated_runtime=400,
     )
 
 
@@ -886,28 +937,28 @@ async def test_fail_call_with_errors_adds_errors_to_call(
 
 async def test_fail_call_pauses_queue_if_plugin_decides(task_queue: TaskQueue):
     assert task_queue.state == QueueState(
-        paused=False, last_pause_reason=PauseReason.EMPTY_QUEUE
+        paused=False, last_pause_reason=PauseReason.EMPTY_QUEUE, estimated_runtime=500
     )
     call = await task_queue.get_next_call_once_available()
     error = "This task failed"
     await task_queue.fail_call(call, [str(error)])
     assert task_queue.state == QueueState(
-        paused=True, last_pause_reason=PauseReason.ERROR
+        paused=True, last_pause_reason=PauseReason.ERROR, estimated_runtime=400
     )
 
 
 async def test_fail_call_does_not_pause_queue_if_plugin_decides(
-    task_queue: TaskQueue, converter: Converter
+    task_queue: TaskQueue, queue_plugin: QueuePlugin
 ):
-    converter.pause_on_fail_blueapi_call = MagicMock(return_value=False)
+    queue_plugin.pause_on_fail_blueapi_call = MagicMock(return_value=False)
     assert task_queue.state == QueueState(
-        paused=False, last_pause_reason=PauseReason.EMPTY_QUEUE
+        paused=False, last_pause_reason=PauseReason.EMPTY_QUEUE, estimated_runtime=500
     )
     call = await task_queue.get_next_call_once_available()
     error = "This task failed"
     await task_queue.fail_call(call, [str(error)])
     assert task_queue.state == QueueState(
-        paused=False, last_pause_reason=PauseReason.EMPTY_QUEUE
+        paused=False, last_pause_reason=PauseReason.EMPTY_QUEUE, estimated_runtime=400
     )
 
 
@@ -938,13 +989,14 @@ async def test_get_call_queue_returns_calls_in_call_queue(
             task_request=TaskRequest(name="test", params={}, instrument_session=""),
             parent_task_id="2",
             status=CallStatus.IN_PROGRESS,
-            time_started="2026-04-17T15:02:00.000000",
+            time_started=datetime.fromisoformat("2026-04-17T15:02:00"),
             time_completed=None,
             result=None,
             errors=[],
             blueapi_id=None,
             tiled_ids=[],
             scan_ids=[],
+            runtime=None,
         ),
         BlueapiCallResponse(
             task_request=TaskRequest(name="test", params={}, instrument_session=""),
@@ -957,6 +1009,7 @@ async def test_get_call_queue_returns_calls_in_call_queue(
             blueapi_id=None,
             tiled_ids=[],
             scan_ids=[],
+            runtime=None,
         ),
         BlueapiCallResponse(
             task_request=TaskRequest(name="test", params={}, instrument_session=""),
@@ -969,6 +1022,7 @@ async def test_get_call_queue_returns_calls_in_call_queue(
             blueapi_id=None,
             tiled_ids=[],
             scan_ids=[],
+            runtime=None,
         ),
     ]
 
@@ -982,8 +1036,8 @@ async def test_get_call_history_returns_calls_in_call_history(
             task_request=TaskRequest(name="test", params={}, instrument_session=""),
             parent_task_id="0",
             status=CallStatus.ERROR,
-            time_started="2026-04-17T15:00:00.000000",
-            time_completed="2026-04-17T15:00:59.000000",
+            time_started=datetime.fromisoformat("2026-04-17T15:00:00"),
+            time_completed=datetime.fromisoformat("2026-04-17T15:00:59"),
             result=None,
             errors=[
                 TaskError(
@@ -993,18 +1047,20 @@ async def test_get_call_history_returns_calls_in_call_history(
             blueapi_id=None,
             tiled_ids=[],
             scan_ids=[],
+            runtime=59,
         ),
         BlueapiCallResponse(
             task_request=TaskRequest(name="test", params={}, instrument_session=""),
             parent_task_id="1",
             status=CallStatus.SUCCESS,
-            time_started="2026-04-17T15:01:00.000000",
-            time_completed="2026-04-17T15:01:59.000000",
+            time_started=datetime.fromisoformat("2026-04-17T15:01:00"),
+            time_completed=datetime.fromisoformat("2026-04-17T15:01:59"),
             result=TaskResult(outcome="success", result=None, type="NoneType"),
             errors=[],
             blueapi_id=None,
             tiled_ids=[],
             scan_ids=[],
+            runtime=59,
         ),
     ]
 
@@ -1214,7 +1270,7 @@ async def test_if_error_during_conversion_then_error_handled_and_contents_restor
     def convert(
         queue: list[TaskWithPosition],
         history: list[TaskWithPosition],
-        call_history: list[BlueapiCall],
+        call_history: list[BlueapiCallResponse],
     ):
         for task_id in task_queue._queue:
             del task_queue._tasks[task_id]
@@ -1222,9 +1278,9 @@ async def test_if_error_during_conversion_then_error_handled_and_contents_restor
 
         raise ValueError("Conversion failed")
 
-    task_queue._converter.construct_blueapi_calls = convert
+    task_queue._plugin.construct_blueapi_calls = convert
 
-    with pytest.raises(ConverterError):
+    with pytest.raises(PluginError):
         await task_queue.move_task("0", 0)
 
     assert task_queue._queue == ["0", "1", "2", "3", "4"]
@@ -1237,15 +1293,15 @@ async def test_if_error_during_conversion_then__restore_latest_good_contents_cal
     def convert(
         queue: list[TaskWithPosition],
         history: list[TaskWithPosition],
-        call_history: list[BlueapiCall],
+        call_history: list[BlueapiCallResponse],
     ):
         raise ValueError("Conversion failed")
 
-    task_queue._converter.construct_blueapi_calls = convert
+    task_queue._plugin.construct_blueapi_calls = convert
     task_queue._restore_latest_good_contents = MagicMock()
-    task_queue.__init__(task_queue._converter, task_queue._broadcaster)
+    task_queue.__init__(task_queue._plugin, task_queue._broadcaster)
 
-    with pytest.raises(ConverterError):
+    with pytest.raises(PluginError):
         await task_queue.add_tasks(MagicMock())
 
     task_queue._restore_latest_good_contents.assert_called_once()
@@ -1270,7 +1326,7 @@ async def test__sync_not_called_for_read_only_methods(
 
     # Need to reinitialise so that mocked _sync is injected into Modifying object
     contents = copy.copy(task_queue._last_good_contents)
-    task_queue.__init__(task_queue._converter, task_queue._broadcaster)
+    task_queue.__init__(task_queue._plugin, task_queue._broadcaster)
     task_queue._restore_from_contents(contents)
 
     await getattr(task_queue, method_name)(*args)
@@ -1298,11 +1354,12 @@ async def test_get_running_task_returns_none_if_no_tasks_in_queue(
     assert task_queue._get_running_task() is None
 
 
-async def test__sync_calls_converter_pre_process_with_expected_args(
-    task_queue_with_history: TaskQueue, converter: Converter
+async def test__sync_calls_plugin_pre_process_with_expected_args(
+    task_queue_with_history: TaskQueue,
+    queue_plugin: QueuePlugin,
 ):
     task_queue_with_history._modifying = MagicMock()
-    converter.pre_process = MagicMock()
+    queue_plugin.pre_process = MagicMock()
 
     first_task = task_queue_with_history._get_running_task()
     other_tasks = [
@@ -1310,10 +1367,13 @@ async def test__sync_calls_converter_pre_process_with_expected_args(
         for task_id in task_queue_with_history._queue[1:]
     ]
     history = task_queue_with_history._get_history()
+    call_history = task_queue_with_history._get_call_history()
 
     task_queue_with_history._sync()
 
-    converter.pre_process.assert_called_once_with(first_task, other_tasks, history, [])
+    queue_plugin.pre_process.assert_called_once_with(
+        first_task, other_tasks, history, call_history
+    )
 
 
 async def test_complete_call_gets_md_from_tiled_and_adds_to_call_object(
@@ -1404,3 +1464,91 @@ async def test_fail_call_gets_md_from_tiled_and_adds_to_call_object(
     await task_queue.fail_call(call)
     assert call.scan_ids == [10001]
     assert call.tiled_ids == ["tiled_id_1"]
+
+
+def test__add_runtime_estimates_to_tasks_gets_runtime_for_all_queued_tasks(
+    task_queue_in_progress: TaskQueue, mock_runtime_estimator_client: MagicMock
+):
+    task_queue_in_progress._state.estimated_runtime = None
+    for task in task_queue_in_progress._tasks.values():
+        task.estimated_runtime = None
+
+    task_queue_in_progress._add_runtime_estimates_to_tasks()
+
+    for func in (
+        mock_runtime_estimator_client.estimate_runtime_per_task,
+        mock_runtime_estimator_client.estimate_runtime,
+    ):
+        func.assert_called_with(
+            [task.experiment for task in task_queue_in_progress._get_queue()], "ixx"
+        )
+
+    assert task_queue_in_progress._state.estimated_runtime == 500
+    assert all(
+        task.estimated_runtime == 100
+        for task in task_queue_in_progress._get_queue()[1:]
+    )
+    assert task_queue_in_progress._get_queue()[0].estimated_runtime is None
+
+
+def test__add_runtime_estimates_to_tasks_cathes_errors_and_logs(
+    task_queue: TaskQueue,
+    mock_runtime_estimator_client: MagicMock,
+    caplog: LogCaptureFixture,
+):
+    for task in task_queue._tasks.values():
+        task.estimated_runtime = None
+
+    class SomeError(Exception): ...
+
+    mock_runtime_estimator_client.estimate_runtime_per_task = MagicMock(
+        side_effect=SomeError("Error getting runtime estimate from server")
+    )
+    with caplog.at_level(logging.ERROR):
+        task_queue._add_runtime_estimates_to_tasks()
+
+    assert "Error getting runtime estimate from server" in caplog.text
+
+
+async def test_sync_calls__sync_once():
+    with patch.object(TaskQueue, "_sync") as mock_sync:
+        task_queue = TaskQueue(QueuePlugin(), Broadcaster())
+        await task_queue.sync()
+
+    mock_sync.assert_called_once()
+
+
+async def test_get_experiments_returns_experiments(task_queue_in_progress: TaskQueue):
+    result = await task_queue_in_progress.get_experiments()
+    assert result == [
+        Experiment(
+            name="test_experiment",
+            instrument_session="",
+            sample=make_sample("test_8_0", "0"),
+            experiment_definition=ExperimentDefinition(name="test", id="0", data={}),
+        ),
+        Experiment(
+            name="test_experiment",
+            instrument_session="",
+            sample=make_sample("test_8_1", "1"),
+            experiment_definition=ExperimentDefinition(name="test", id="1", data={}),
+        ),
+        Experiment(
+            name="test_experiment",
+            instrument_session="",
+            sample=make_sample("test_8_2", "2"),
+            experiment_definition=ExperimentDefinition(name="test", id="2", data={}),
+        ),
+        Experiment(
+            name="test_experiment",
+            instrument_session="",
+            sample=make_sample("test_8_3", "3"),
+            experiment_definition=ExperimentDefinition(name="test", id="3", data={}),
+        ),
+        Experiment(
+            name="test_experiment",
+            instrument_session="",
+            sample=make_sample("test_8_4", "4"),
+            experiment_definition=ExperimentDefinition(name="test", id="4", data={}),
+        ),
+    ]
