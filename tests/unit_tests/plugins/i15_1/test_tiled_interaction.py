@@ -1,5 +1,6 @@
 import logging
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -14,6 +15,7 @@ from daq_queuing_service.plugins.i15_1.auxiliary import (
     TiledAuxiliary,
 )
 from daq_queuing_service.plugins.i15_1.tiled_interaction import (
+    construct_tiled_auxiliary,
     get_suitable_tiled_scan,
 )
 
@@ -26,10 +28,8 @@ def mock_current_time():
         yield mock_current_time
 
 
-@pytest.fixture()
-def mock_tiled_searches(
-    tiled_client: MagicMock,
-) -> tuple[MagicMock, MagicMock, MagicMock, MagicMock, MagicMock, MagicMock]:
+@pytest.fixture
+def fake_tiled_contents() -> dict[str, Any]:
     result_1 = MagicMock()
     result_1.metadata = {
         "start": {
@@ -141,17 +141,22 @@ def mock_tiled_searches(
             },
         }
     }
+    return {
+        "tiled_id_5": result_5,
+        "tiled_id_4": result_4,
+        "tiled_id_3": result_3,
+        "tiled_id_2": result_2,
+        "tiled_id_1": result_1,
+    }
+
+
+@pytest.fixture
+def mock_tiled_searches(
+    tiled_client: MagicMock, fake_tiled_contents: dict[str, Any]
+) -> tuple[MagicMock, MagicMock, MagicMock, MagicMock, MagicMock, MagicMock]:
 
     sort_result = MagicMock()
-    sort_result.sort = MagicMock(
-        return_value={
-            "tiled_id_5": result_5,
-            "tiled_id_4": result_4,
-            "tiled_id_3": result_3,
-            "tiled_id_2": result_2,
-            "tiled_id_1": result_1,
-        }
-    )
+    sort_result.sort = MagicMock(return_value=fake_tiled_contents)
 
     search_result_5 = MagicMock()
     search_result_5.search = MagicMock(return_value=sort_result)
@@ -389,3 +394,30 @@ def test_get_suitable_tiled_background_skips_tiled_scan_if_scan_type_doesnt_matc
         + "metadata: 'Air' for auxiliary scan 'tiled_id_1'."
         in caplog.text
     )
+
+
+def test_construct_tiled_auxiliary_skips_missing_required_auxiliaries_and_warns(
+    fake_tiled_contents: dict[str, Any], caplog: LogCaptureFixture
+):
+    # This tiled scan is older than tiled_stale_time
+    del fake_tiled_contents["tiled_id_1"]
+
+    result = construct_tiled_auxiliary(fake_tiled_contents, "tiled_id_2", "cm12345-1")
+
+    with caplog.at_level(logging.WARNING):
+        assert result == TiledAuxiliary(
+            # Required scan can't be found
+            requires=[],
+            instrument_session="cm12345-1",
+            pin=StandardsPin(capillary="fq1.0", contents=None),
+            time_per_pdf=9.0,
+            q_max=30,
+            list_of_temperatures=None,
+            tiled_id="tiled_id_2",
+            filename="i15-1-10002.nxs",
+            filepath=Path("/path/to/data/2026/cm12345-1/i15-1-10002.nxs"),
+            instrument_session_directory=Path("/path/to/data/2026/cm12345-1"),
+        )
+
+    assert "Could not find tiled auxiliary tiled_id_1 in container" in caplog.text
+    assert "tiled_id_2 may be considered unsuitable" in caplog.text

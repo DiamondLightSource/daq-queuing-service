@@ -89,6 +89,10 @@ def construct_tiled_auxiliary(
     container: dict[str, Any], tiled_id: str, instrument_session: str
 ) -> TiledAuxiliary | None:
     if tiled_id not in container:
+        LOGGER.warning(
+            f"Could not find tiled auxiliary {tiled_id} in container. "
+            + "It may be older than tiled_stale_time"
+        )
         return
     start_doc = container[tiled_id].metadata["start"]
     filename = f"{start_doc['scan_file']}.nxs"
@@ -121,9 +125,8 @@ def construct_tiled_auxiliary(
             requires.append(auxiliary)
         else:
             LOGGER.warning(
-                f"Could not find tiled auxiliary {required_aux['tiled_id']}. It may be "
-                + f"older than tiled_stale_time. {tiled_id} may be considered "
-                + "unsuitable as some of its requirements cannot be found."
+                f"{tiled_id} may be considered unsuitable as some of its requirements "
+                + "cannot be found."
             )
 
     auxiliary_scan = TiledAuxiliary(
