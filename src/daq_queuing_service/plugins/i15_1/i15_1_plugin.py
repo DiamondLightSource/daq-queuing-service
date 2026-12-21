@@ -299,33 +299,33 @@ class I151Plugin(QueuePlugin):
 
         if combined_auxiliary is None:
             aux_task = Task(experiment=aux_experiment)
-            prefix = new_tasks
-            suffix = []
+            tasks_before = new_tasks
+            tasks_after = []
             additional_required = required_auxiliary.requires
         else:
             aux_task = Task(experiment=aux_experiment, id=combined_auxiliary.task_id)
-            prefix = new_tasks[: combined_auxiliary.index]
-            suffix = new_tasks[combined_auxiliary.index + 1 :]
+            tasks_before = new_tasks[: combined_auxiliary.index]
+            tasks_after = new_tasks[combined_auxiliary.index + 1 :]
             additional_required = combined_auxiliary.auxiliary.requires
 
         self._tiled_auxiliary_scans[aux_task.id] = {}
         for required in additional_required:
-            prefix, queued_auxiliaries = self._ensure_auxiliary_in_queue_or_tiled(
+            tasks_before, queued_auxiliaries = self._ensure_auxiliary_in_queue_or_tiled(
                 required,
                 queued_auxiliaries,
                 current_task,
-                prefix,
+                tasks_before,
                 aux_task.id,
                 instrument_session,
             )
-        queued_auxiliaries[len(prefix)] = QueuedAuxiliary(
-            index=len(prefix),
+        queued_auxiliaries[len(tasks_before)] = QueuedAuxiliary(
+            index=len(tasks_before),
             task_id=aux_task.id,
             auxiliary=combined_auxiliary.auxiliary
             if combined_auxiliary
             else required_auxiliary,
         )
-        new_tasks = prefix + [aux_task] + suffix
+        new_tasks = tasks_before + [aux_task] + tasks_after
 
         return new_tasks, queued_auxiliaries
 
