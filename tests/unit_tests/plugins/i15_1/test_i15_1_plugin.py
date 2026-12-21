@@ -243,7 +243,6 @@ def air_task(
                 "data": {
                     "time_per_pdf": time_per_pdf,
                     "q_max": q_max,
-                    "required_auxiliary_scans": [],
                 },
             },
         },
@@ -259,20 +258,7 @@ def empty_capillary_task(
     capillary: STANDARD_CAPILLARY,
     standards_puck: StandardsPuck,
 ) -> dict[str, Any]:
-    data: dict[str, Any] = {
-        "time_per_pdf": time_per_pdf,
-        "q_max": q_max,
-        "required_auxiliary_scans": [
-            {
-                "instrument_session": instrument_session,
-                "pin": None,
-                "time_per_pdf": time_per_pdf,
-                "q_max": q_max,
-                "list_of_temperatures": None,
-                "kind": AuxiliaryScanType.AIR,
-            },
-        ],
-    }
+    data: dict[str, Any] = {"time_per_pdf": time_per_pdf, "q_max": q_max}
     if list_of_temperatures is not None:
         data.update(
             {
@@ -379,14 +365,7 @@ def standard_sample_task(
             "experiment_definition": {
                 "name": "Standard Sample",
                 "id": "",
-                "data": {
-                    "time_per_pdf": time_per_pdf,
-                    "q_max": q_max,
-                    "required_auxiliary_scans": [
-                        air_auxiliary_scan(instrument_session, time_per_pdf, q_max)
-                    ]
-                    + required_empty_capillaries,
-                },
+                "data": {"time_per_pdf": time_per_pdf, "q_max": q_max},
             },
         },
     )

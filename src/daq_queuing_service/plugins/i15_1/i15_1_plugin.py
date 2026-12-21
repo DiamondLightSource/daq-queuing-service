@@ -346,9 +346,6 @@ class I151Plugin(QueuePlugin):
     def _get_required_auxiliary_scans(
         self, experiment: Experiment
     ) -> list[AuxiliaryScan]:
-        if is_auxiliary_experiment(experiment):
-            return experiment.experiment_definition.data["required_auxiliary_scans"]
-
         time_per_pdf = experiment.experiment_definition.data["time_per_pdf"]
         q_max = experiment.experiment_definition.data["q_max"]
         list_of_temperatures = experiment.experiment_definition.data.get(
@@ -394,7 +391,6 @@ class I151Plugin(QueuePlugin):
         data: dict[str, Any] = {
             "time_per_pdf": auxiliary_scan.time_per_pdf,
             "q_max": auxiliary_scan.q_max,
-            "required_auxiliary_scans": auxiliary_scan.requires,
         }
         if auxiliary_scan.list_of_temperatures:
             settle_time = (
