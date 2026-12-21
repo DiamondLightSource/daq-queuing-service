@@ -21,8 +21,8 @@ from daq_queuing_service.plugins.base_plugin import QueuePlugin
 from daq_queuing_service.plugins.i15_1.auxiliary import (
     AuxiliaryScan,
     AuxiliaryScanType,
+    FrozenAuxiliary,
     TiledAuxiliary,
-    get_background_temperatures,
     is_auxiliary_experiment,
 )
 from daq_queuing_service.plugins.i15_1.plans import (
@@ -246,9 +246,7 @@ class I151Plugin(QueuePlugin):
             current_task
             and isinstance(current_task.experiment, Experiment)
             and is_auxiliary_experiment(current_task.experiment)
-            and AuxiliaryScan.from_experiment(current_task.experiment).is_suitable(
-                required_auxiliary
-            )
+            and FrozenAuxiliary.from_task(current_task).is_suitable(required_auxiliary)
         ):
             return new_tasks, queued_auxiliaries
 
@@ -351,8 +349,6 @@ class I151Plugin(QueuePlugin):
         list_of_temperatures = experiment.experiment_definition.data.get(
             "list_of_temperatures"
         )
-        if list_of_temperatures:
-            list_of_temperatures = get_background_temperatures(list_of_temperatures)
 
         assert experiment.sample
 
@@ -369,7 +365,9 @@ class I151Plugin(QueuePlugin):
             ),
             time_per_pdf=time_per_pdf,
             q_max=q_max,
-            list_of_temperatures=list_of_temperatures,
+            required_temperatures=set(list_of_temperatures)
+            if list_of_temperatures
+            else None,
             requires=[air],
         )
         standard_sample = AuxiliaryScan(
@@ -392,14 +390,14 @@ class I151Plugin(QueuePlugin):
             "time_per_pdf": auxiliary_scan.time_per_pdf,
             "q_max": auxiliary_scan.q_max,
         }
-        if auxiliary_scan.list_of_temperatures:
+        if auxiliary_scan.temperatures_to_run:
             settle_time = (
                 self._queue_params.blower_auxiliary_collection_params.settle_time_s
             )
             ramp_rate = self._queue_params.blower_auxiliary_collection_params.ramp_rate
             data.update(
                 {
-                    "list_of_temperatures": auxiliary_scan.list_of_temperatures,
+                    "list_of_temperatures": auxiliary_scan.temperatures_to_run,
                     "ramp_rate": ramp_rate,
                     "settle_time": settle_time,
                 }
