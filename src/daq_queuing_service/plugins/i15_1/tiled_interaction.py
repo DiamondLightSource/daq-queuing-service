@@ -88,6 +88,8 @@ def get_suitable_tiled_scan(
 def construct_tiled_auxiliary(
     container: dict[str, Any], tiled_id: str, instrument_session: str
 ) -> TiledAuxiliary | None:
+    if tiled_id not in container:
+        return
     start_doc = container[tiled_id].metadata["start"]
     filename = f"{start_doc['scan_file']}.nxs"
     instrument_session_directory = Path(start_doc["data_session_directory"])
@@ -111,13 +113,18 @@ def construct_tiled_auxiliary(
     list_of_temperatures = start_doc["experiment_definition"]["data"].get(
         "list_of_temperatures"
     )
-
-    requires = [
-        construct_tiled_auxiliary(
-            container, auxiliary_scan["tiled_id"], instrument_session
-        )
-        for auxiliary_scan in start_doc.get("auxiliary_scans", {}).values()
-    ]
+    requires = []
+    for required_aux in start_doc.get("auxiliary_scans", {}).values():
+        if auxiliary := construct_tiled_auxiliary(
+            container, required_aux["tiled_id"], instrument_session
+        ):
+            requires.append(auxiliary)
+        else:
+            LOGGER.warning(
+                f"Could not find tiled auxiliary {required_aux['tiled_id']}. It may be "
+                + f"older than tiled_stale_time. {tiled_id} may be considered "
+                + "unsuitable as some of its requirements cannot be found."
+            )
 
     auxiliary_scan = TiledAuxiliary(
         tiled_id=tiled_id,
